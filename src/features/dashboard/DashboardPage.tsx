@@ -1,0 +1,372 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { Calendar } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  useBestSellingProducts,
+  useDashboardCustomerCount,
+  useDashboardNewCustomerCount,
+  useDashboardRevenue,
+  useDashboardSaleOverview,
+  useDashboardTotalPurchases,
+  useDashboardTotalSales,
+  useRecentPurchases,
+  useRecentSales,
+} from '@/api/hooks/useDashboard';
+import type { OverviewGranularity } from '@/api/modules/dashboard';
+import { queryKeys } from '@/api/queryKeys';
+import {
+  AmountText,
+  Badge,
+  Card,
+  ChartSkeleton,
+  EmptyState,
+  ErrorState,
+  KpiCard,
+  ListRow,
+  ListSkeleton,
+  PullToRefresh,
+  RankedBarList,
+  SectionHeader,
+  SegmentedControl,
+} from '@/components/ui';
+import { formatRangeLabel, formatShortDate, getTimeGreeting } from '@/lib/dates';
+import { formatINR } from '@/lib/format';
+import { useAuthStore } from '@/store/authStore';
+import { useFilterStore } from '@/store/filterStore';
+import { useUIStore } from '@/store/uiStore';
+
+const GRANULARITY_OPTIONS: ReadonlyArray<{ id: OverviewGranularity; label: string }> = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'monthly', label: 'Monthly' },
+];
+
+export function DashboardPage() {
+  const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const { fromDate, toDate, label: periodLabel } = useFilterStore();
+  const setDateSheetOpen = useUIStore((s) => s.setDateSheetOpen);
+
+  const [granularity, setGranularity] = useState<OverviewGranularity>('daily');
+
+  const revenueQ = useDashboardRevenue();
+  const totalSalesQ = useDashboardTotalSales();
+  const totalPurchasesQ = useDashboardTotalPurchases();
+  const customerCountQ = useDashboardCustomerCount();
+  const newCustomerCountQ = useDashboardNewCustomerCount();
+  const overviewQ = useDashboardSaleOverview(granularity);
+  const bestSellersQ = useBestSellingProducts();
+  const recentSalesQ = useRecentSales();
+  const recentPurchasesQ = useRecentPurchases();
+
+  const handleRefresh = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+
+  const greeting = getTimeGreeting();
+  const ownerName = user?.name || 'Chairman';
+
+  return (
+    <PullToRefresh onRefresh={handleRefresh}>
+      <div className="space-y-5">
+        {/* Greeting + Date Chip */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {greeting},
+            </p>
+            <h2 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {ownerName}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDateSheetOpen(true)}
+            className="tap-press inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-soft dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <Calendar className="h-3.5 w-3.5 text-olive-600 dark:text-olive-400" />
+            <span>{periodLabel}</span>
+            <span className="hidden text-slate-400 xs:inline">
+              · {formatRangeLabel(fromDate, toDate)}
+            </span>
+          </button>
+        </div>
+
+        {/* KPI Cards */}
+        <section aria-label="Key performance metrics" className="space-y-3">
+          {revenueQ.isError ? (
+            <ErrorState
+              title="Revenue unavailable"
+              error={revenueQ.error}
+              onRetry={() => void revenueQ.refetch()}
+            />
+          ) : (
+            <KpiCard
+              label="Total Revenue"
+              value={revenueQ.data?.value ?? 0}
+              changePercent={revenueQ.data?.changePercent}
+              subtitle={revenueQ.data?.subtitle ?? formatRangeLabel(fromDate, toDate)}
+              loading={revenueQ.isLoading}
+              highlight
+            />
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            {totalSalesQ.isError ? (
+              <ErrorState
+                title="Sales failed"
+                error={totalSalesQ.error}
+                onRetry={() => void totalSalesQ.refetch()}
+              />
+            ) : (
+              <KpiCard
+                label="Total Sales"
+                value={totalSalesQ.data?.value ?? 0}
+                changePercent={totalSalesQ.data?.changePercent}
+                subtitle={totalSalesQ.data?.subtitle}
+                loading={totalSalesQ.isLoading}
+              />
+            )}
+
+            {totalPurchasesQ.isError ? (
+              <ErrorState
+                title="Purchases failed"
+                error={totalPurchasesQ.error}
+                onRetry={() => void totalPurchasesQ.refetch()}
+              />
+            ) : (
+              <KpiCard
+                label="Total Purchases"
+                value={totalPurchasesQ.data?.value ?? 0}
+                changePercent={totalPurchasesQ.data?.changePercent}
+                subtitle={totalPurchasesQ.data?.subtitle}
+                loading={totalPurchasesQ.isLoading}
+              />
+            )}
+
+            {customerCountQ.isError ? (
+              <ErrorState
+                title="Customers failed"
+                error={customerCountQ.error}
+                onRetry={() => void customerCountQ.refetch()}
+              />
+            ) : (
+              <KpiCard
+                label="Total Customers"
+                value={customerCountQ.data?.value ?? 0}
+                isCurrency={false}
+                changePercent={customerCountQ.data?.changePercent}
+                subtitle={customerCountQ.data?.subtitle}
+                loading={customerCountQ.isLoading}
+              />
+            )}
+
+            {newCustomerCountQ.isError ? (
+              <ErrorState
+                title="New customers failed"
+                error={newCustomerCountQ.error}
+                onRetry={() => void newCustomerCountQ.refetch()}
+              />
+            ) : (
+              <KpiCard
+                label="New Customers"
+                value={newCustomerCountQ.data?.value ?? 0}
+                isCurrency={false}
+                changePercent={newCustomerCountQ.data?.changePercent}
+                subtitle={newCustomerCountQ.data?.subtitle}
+                loading={newCustomerCountQ.isLoading}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Sales Overview Chart */}
+        <section aria-label="Sales overview chart" className="space-y-2.5">
+          <SectionHeader title="Sales Overview" subtitle="Revenue trend" />
+          {overviewQ.isLoading ? (
+            <ChartSkeleton />
+          ) : overviewQ.isError ? (
+            <ErrorState
+              title="Sales chart unavailable"
+              error={overviewQ.error}
+              onRetry={() => void overviewQ.refetch()}
+            />
+          ) : !overviewQ.data?.length ? (
+            <EmptyState title="No chart points" description="No sales trend data for this range." />
+          ) : (
+            <Card>
+              <SegmentedControl
+                options={GRANULARITY_OPTIONS}
+                value={granularity}
+                onChange={setGranularity}
+                className="mb-4"
+              />
+              <div className="h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={overviewQ.data}
+                    margin={{ top: 6, right: 6, left: -14, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="oliveSalesGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#5B7F2B" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#5B7F2B" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v: number) => formatINR(v, { compact: true })}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 12,
+                        border: '1px solid rgba(148,163,184,0.25)',
+                        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+                        color: '#f8fafc',
+                        fontSize: 12,
+                      }}
+                      formatter={(val: number) => [formatINR(val), 'Sales']}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="sales"
+                      stroke="#5B7F2B"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#oliveSalesGrad)"
+                      activeDot={{ r: 5, fill: '#5B7F2B', stroke: '#fff', strokeWidth: 2 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          )}
+        </section>
+
+        {/* Best-Selling Products */}
+        <section aria-label="Best-selling products" className="space-y-2.5">
+          <SectionHeader
+            title="Best-Selling Titles"
+            subtitle="Top 5 by revenue"
+            to="/stock"
+            actionLabel="All stock"
+          />
+          {bestSellersQ.isLoading ? (
+            <ListSkeleton rows={4} />
+          ) : bestSellersQ.isError ? (
+            <ErrorState
+              title="Best sellers unavailable"
+              error={bestSellersQ.error}
+              onRetry={() => void bestSellersQ.refetch()}
+            />
+          ) : !bestSellersQ.data?.length ? (
+            <EmptyState title="No product sales yet" />
+          ) : (
+            <RankedBarList
+              items={bestSellersQ.data.slice(0, 5).map((item) => ({
+                id: item.id,
+                label: item.name,
+                sublabel: item.authorOrCategory,
+                value: item.revenue,
+                secondaryCount: item.quantity,
+                secondaryUnit: 'copies',
+              }))}
+            />
+          )}
+        </section>
+
+        {/* Recent Sales */}
+        <section aria-label="Recent sales" className="space-y-2.5">
+          <SectionHeader title="Recent Sales" to="/sales" actionLabel="View all" />
+          {recentSalesQ.isLoading ? (
+            <ListSkeleton rows={4} />
+          ) : recentSalesQ.isError ? (
+            <ErrorState
+              title="Recent sales unavailable"
+              error={recentSalesQ.error}
+              onRetry={() => void recentSalesQ.refetch()}
+            />
+          ) : !recentSalesQ.data?.length ? (
+            <EmptyState title="No recent sales" />
+          ) : (
+            <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+              {recentSalesQ.data.slice(0, 5).map((tx) => (
+                <ListRow
+                  key={tx.id}
+                  title={tx.partyName}
+                  subtitle={`${tx.invoiceNo} · ${formatShortDate(tx.date)}`}
+                  badge={
+                    tx.paymentMode ? (
+                      <Badge variant={tx.paymentMode === 'Credit' ? 'amber' : 'olive'}>
+                        {tx.paymentMode}
+                      </Badge>
+                    ) : undefined
+                  }
+                  rightTop={<AmountText value={tx.amount} />}
+                  rightBottom={tx.status}
+                />
+              ))}
+            </Card>
+          )}
+        </section>
+
+        {/* Recent Purchases */}
+        <section aria-label="Recent purchases" className="space-y-2.5">
+          <SectionHeader
+            title="Recent Purchases"
+            to="/sales?tab=purchases"
+            actionLabel="View all"
+          />
+          {recentPurchasesQ.isLoading ? (
+            <ListSkeleton rows={4} />
+          ) : recentPurchasesQ.isError ? (
+            <ErrorState
+              title="Recent purchases unavailable"
+              error={recentPurchasesQ.error}
+              onRetry={() => void recentPurchasesQ.refetch()}
+            />
+          ) : !recentPurchasesQ.data?.length ? (
+            <EmptyState title="No recent purchases" />
+          ) : (
+            <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+              {recentPurchasesQ.data.slice(0, 5).map((tx) => (
+                <ListRow
+                  key={tx.id}
+                  title={tx.partyName}
+                  subtitle={`${tx.invoiceNo} · ${formatShortDate(tx.date)}`}
+                  badge={
+                    tx.status ? (
+                      <Badge variant={tx.status === 'Pending' ? 'amber' : 'slate'}>
+                        {tx.status}
+                      </Badge>
+                    ) : undefined
+                  }
+                  rightTop={<AmountText value={tx.amount} />}
+                  rightBottom={tx.paymentMode}
+                />
+              ))}
+            </Card>
+          )}
+        </section>
+      </div>
+    </PullToRefresh>
+  );
+}
