@@ -21,12 +21,14 @@ import { useUIStore } from '@/store/uiStore';
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
   '/sales': 'Sales & Trade',
-  '/finance': 'Financials',
+  '/finance': 'Financials & Cash',
   '/stock': 'Inventory & Stock',
   '/more': 'More Reports',
   '/more/royalties': 'Author Royalties',
+  '/more/logistics': 'Delivery & COD',
+  '/more/feedback': 'Customer Reviews',
   '/more/staff': 'Staff & Cashiers',
-  '/more/tax': 'GST & Tax Reports',
+  '/more/tax': 'Tax Reports',
   '/more/settings': 'Settings & Security',
   '/dev/inspector': 'API Inspector',
 };

@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUpDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
 import {
   useBatchExpired,
-  useCurrentStocksInfinite,
+  useCurrentStocks,
   useProductRankings,
   useProductRevenueRankings,
   useStockValues,
@@ -41,45 +41,30 @@ export function StockPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<StockTab>('current');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState('value_desc');
+  const [onlyNegative, setOnlyNegative] = useState(false);
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const valuationQ = useStockValues();
-  const stocksQ = useCurrentStocksInfinite(debouncedSearch, sort);
+  const stocksQ = useCurrentStocks(debouncedSearch || undefined, onlyNegative);
   const qtyRankQ = useProductRankings(tab === 'qty');
   const revRankQ = useProductRevenueRankings(tab === 'revenue');
   const expiryQ = useBatchExpired(tab === 'expiry');
 
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = stocksQ;
-
-  useEffect(() => {
-    if (tab !== 'current' || !hasNextPage || isFetchingNextPage) return;
-    const node = sentinelRef.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '120px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [tab, hasNextPage, isFetchingNextPage, fetchNextPage]);
-
   const handleRefresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
 
-  const allStockItems = stocksQ.data?.pages.flatMap((p) => p.items) ?? [];
+  const filteredStocks = (stocksQ.data ?? []).filter((item) =>
+    debouncedSearch
+      ? item.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        (item.sku?.toLowerCase().includes(debouncedSearch.toLowerCase()) ?? false)
+      : true
+  );
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <div className="space-y-4">
-        {/* Hero Valuation Card */}
         {valuationQ.isLoading ? (
-          <KpiGridSkeleton count={2} />
+          <KpiGridSkeleton count={3} />
         ) : valuationQ.isError ? (
           <ErrorState
             title="Stock valuation unavailable"
@@ -89,108 +74,81 @@ export function StockPage() {
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <KpiCard
-              label="Total Stock Valuation"
-              value={valuationQ.data?.totalValue ?? 0}
+              label="Total Stock Valuation (Cost)"
+              value={valuationQ.data?.totalCostValue ?? 0}
               highlight
               className="col-span-2"
-              subtitle={`${formatNumber(valuationQ.data?.skuCount ?? 0)} titles · ${formatNumber(
-                valuationQ.data?.totalUnits ?? 0
-              )} total units`}
             />
-            <KpiCard
-              label="Total Units on Hand"
-              value={valuationQ.data?.totalUnits ?? 0}
-              isCurrency={false}
-            />
-            <KpiCard
-              label="Low Stock Alerts"
-              value={valuationQ.data?.lowStockCount ?? 0}
-              isCurrency={false}
-              subtitle="Below reorder level"
-            />
+            <KpiCard label="Retail Valuation" value={valuationQ.data?.totalRetailValue ?? 0} />
+            <KpiCard label="Potential Margin" value={valuationQ.data?.potentialMargin ?? 0} />
           </div>
         )}
 
         <SegmentedControl options={STOCK_TABS} value={tab} onChange={setTab} />
 
-        {/* Current Stock */}
         {tab === 'current' && (
           <div className="space-y-3">
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <SearchInput
                 value={search}
                 onChange={setSearch}
-                placeholder="Search title, SKU, category…"
+                placeholder="Search title or SKU…"
                 ariaLabel="Search stock items"
                 className="flex-1"
               />
-              <div className="relative shrink-0">
-                <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                <select
-                  aria-label="Sort stock items"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                  className="min-h-[44px] appearance-none rounded-xl border border-slate-200 bg-white pl-8 pr-6 text-xs font-semibold text-slate-700 focus:border-olive-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-                >
-                  <option value="value_desc">Value ↓</option>
-                  <option value="qty_asc">Low Qty</option>
-                  <option value="qty_desc">Qty ↓</option>
-                  <option value="name_asc">Name A–Z</option>
-                </select>
-              </div>
+              <button
+                type="button"
+                onClick={() => setOnlyNegative((v) => !v)}
+                className={`tap-press min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-semibold ${
+                  onlyNegative
+                    ? 'border-red-500 bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+                    : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+              >
+                Negative
+              </button>
             </div>
 
             {stocksQ.isLoading ? (
               <ListSkeleton rows={6} />
             ) : stocksQ.isError ? (
               <ErrorState error={stocksQ.error} onRetry={() => void stocksQ.refetch()} />
-            ) : !allStockItems.length ? (
+            ) : !filteredStocks.length ? (
               <EmptyState title="No matching stock items" />
             ) : (
-              <>
-                <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {allStockItems.map((item) => {
-                    const isLow =
-                      item.reorderLevel !== undefined && item.quantity <= item.reorderLevel;
-                    return (
-                      <ListRow
-                        key={item.id}
-                        title={item.name}
-                        subtitle={[item.sku, item.category].filter(Boolean).join(' · ') || 'Book'}
-                        badge={isLow ? <Badge variant="amber">Low stock</Badge> : undefined}
-                        rightTop={<AmountText value={item.stockValue} compact />}
-                        rightBottom={
-                          <span>
-                            {formatNumber(item.quantity)} qty · <AmountText value={item.unitPrice} />
-                          </span>
-                        }
-                      />
-                    );
-                  })}
-                </Card>
-
-                <div ref={sentinelRef} className="py-2 text-center">
-                  {stocksQ.hasNextPage ? (
-                    <button
-                      type="button"
-                      onClick={() => void stocksQ.fetchNextPage()}
-                      disabled={stocksQ.isFetchingNextPage}
-                      className="tap-press min-h-[44px] rounded-xl border border-slate-200 bg-white px-5 text-xs font-semibold text-olive-700 shadow-soft dark:border-slate-800 dark:bg-slate-900 dark:text-olive-400"
-                    >
-                      {stocksQ.isFetchingNextPage ? 'Loading more…' : 'Load more items'}
-                    </button>
-                  ) : (
-                    <p className="text-[11px] text-slate-400">
-                      Showing all {allStockItems.length} items
-                    </p>
-                  )}
-                </div>
-              </>
+              <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredStocks.map((item) => {
+                  const isLow = item.minStock !== undefined && item.minStock > 0 && item.quantity <= item.minStock;
+                  return (
+                    <ListRow
+                      key={item.id}
+                      title={item.name}
+                      subtitle={[
+                        item.sku,
+                        item.category,
+                        item.minStock !== undefined ? `Min ${item.minStock}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      badge={
+                        item.quantity <= 0 ? (
+                          <Badge variant="red">Out</Badge>
+                        ) : isLow ? (
+                          <Badge variant="amber">Low</Badge>
+                        ) : undefined
+                      }
+                      rightTop={`${formatNumber(item.quantity)} ${item.unit}`}
+                      rightBottom={
+                        item.stockValue > 0 ? <AmountText value={item.stockValue} compact /> : undefined
+                      }
+                    />
+                  );
+                })}
+              </Card>
             )}
           </div>
         )}
 
-        {/* Top by Qty */}
         {tab === 'qty' && (
           <div>
             {qtyRankQ.isLoading ? (
@@ -213,7 +171,6 @@ export function StockPage() {
           </div>
         )}
 
-        {/* Top by Revenue */}
         {tab === 'revenue' && (
           <div>
             {revRankQ.isLoading ? (
@@ -230,14 +187,13 @@ export function StockPage() {
                   sublabel: p.category,
                   value: p.revenue,
                   secondaryCount: p.quantity,
-                  secondaryUnit: 'copies',
+                  secondaryUnit: 'units',
                 }))}
               />
             )}
           </div>
         )}
 
-        {/* Batch Expiry Alerts */}
         {tab === 'expiry' && (
           <div className="space-y-3">
             {expiryQ.isLoading ? (
@@ -251,27 +207,17 @@ export function StockPage() {
                 <Card className="flex items-center gap-3 border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/30">
                   <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
                   <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
-                    {expiryQ.data.filter((b) => b.status === 'expired').length} expired ·{' '}
-                    {expiryQ.data.filter((b) => b.status === 'expiring_soon').length} expiring soon
+                    {expiryQ.data.length} batch expiry alert(s)
                   </p>
                 </Card>
-
                 <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
                   {expiryQ.data.map((b) => (
                     <ListRow
                       key={b.id}
                       title={b.productName}
-                      subtitle={`Batch ${b.batchNo} · Exp ${formatShortDate(b.expiryDate)} · ${formatNumber(
-                        b.quantity
-                      )} units`}
-                      badge={
-                        <Badge variant={b.status === 'expired' ? 'red' : 'amber'}>
-                          {b.status === 'expired'
-                            ? `Expired ${Math.abs(b.daysLeft)}d ago`
-                            : `${b.daysLeft}d left`}
-                        </Badge>
-                      }
-                      rightTop={<AmountText value={b.stockValue} />}
+                      subtitle={`Batch ${b.batchNumber} · Exp ${formatShortDate(b.expiryDate)}`}
+                      badge={<Badge variant={b.daysLeft <= 0 ? 'red' : 'amber'}>{b.status}</Badge>}
+                      rightTop={`${formatNumber(b.quantity)} left`}
                     />
                   ))}
                 </Card>

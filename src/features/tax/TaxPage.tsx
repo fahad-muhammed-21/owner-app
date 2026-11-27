@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { TaxDetailData } from '@/api/adapters/tax';
 import { useTaxIn, useTaxOut, useTaxSummary } from '@/api/hooks/useTax';
 import { queryKeys } from '@/api/queryKeys';
 import {
@@ -15,7 +16,6 @@ import {
   SectionHeader,
   SegmentedControl,
 } from '@/components/ui';
-import type { TaxDetailData } from '@/api/adapters/tax';
 
 type TaxTab = 'summary' | 'tax_in' | 'tax_out';
 
@@ -87,9 +87,7 @@ export function TaxPage() {
 
   const handleRefresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.tax.all });
 
-  const net = summaryQ.data
-    ? summaryQ.data.outputTax - summaryQ.data.inputTax
-    : 0;
+  const net = summaryQ.data ? summaryQ.data.outputTax - summaryQ.data.inputTax : 0;
   const isCreditSurplus = net <= 0;
 
   return (
@@ -131,20 +129,11 @@ export function TaxPage() {
                   <div className="mt-1.5 text-3xl font-bold">
                     <AmountText value={summaryQ.data?.netLiability ?? net} />
                   </div>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Output GST minus Input GST credit
-                  </p>
                 </Card>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <KpiCard
-                    label="Output Tax (Sales)"
-                    value={summaryQ.data?.outputTax ?? 0}
-                  />
-                  <KpiCard
-                    label="Input Tax (Purchases)"
-                    value={summaryQ.data?.inputTax ?? 0}
-                  />
+                  <KpiCard label="Output Tax (Sales)" value={summaryQ.data?.outputTax ?? 0} />
+                  <KpiCard label="Input Tax (Purchases)" value={summaryQ.data?.inputTax ?? 0} />
                 </div>
 
                 {(summaryQ.data?.cgst !== undefined ||

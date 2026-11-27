@@ -68,22 +68,22 @@ export function useBankFlow(enabled = true) {
   });
 }
 
-export function useSundryDebtors(search?: string, enabled = true) {
+export function useSundryDebtors(enabled = true) {
   const range = useGlobalDateRange();
   return useQuery({
-    queryKey: queryKeys.financials.sundryDebtors(range, search),
-    queryFn: () => fetchSundryDebtors(range, search),
+    queryKey: queryKeys.financials.sundryDebtors(range),
+    queryFn: () => fetchSundryDebtors(range),
     staleTime: REPORT_STALE_MS,
     refetchOnWindowFocus: true,
     enabled,
   });
 }
 
-export function useLedgerPostings(search?: string, enabled = true) {
+export function useLedgerPostings(enabled = true) {
   const range = useGlobalDateRange();
   return useQuery({
-    queryKey: queryKeys.financials.ledgerPostings(range, search),
-    queryFn: () => fetchLedgerPostings(range, search),
+    queryKey: queryKeys.financials.ledgerPostings(range),
+    queryFn: () => fetchLedgerPostings(range),
     staleTime: REPORT_STALE_MS,
     refetchOnWindowFocus: true,
     enabled,

@@ -34,7 +34,7 @@ export interface BalanceSheetGroup {
 export interface BalanceSheetData {
   totalAssets: number;
   totalLiabilities: number;
-  netWorth: number;
+  capitalEquity: number;
   assets: BalanceSheetGroup[];
   liabilities: BalanceSheetGroup[];
 }
@@ -80,10 +80,11 @@ export interface CashBankFlowData {
 }
 
 export interface SundryDebtor {
-  id: string;
-  name: string;
+  customerId: number;
+  customerName: string;
   phone?: string;
-  amountDue: number;
+  outstandingBalance: number;
+  creditLimit?: number;
   overdueDays?: number;
   agingBucket?: string;
   lastPaymentDate?: string;
@@ -120,30 +121,34 @@ function mapLineItems(arr: unknown): PnLLineItem[] {
 
 export function normalizeTradingPnL(raw: unknown): TradingPnLData {
   const rec = asRecord(raw);
-  const incomeRaw =
-    rec.incomeGroups ?? rec.income ?? rec.incomes ?? rec.credits ?? rec.directAndIndirectIncome;
-  const expenseRaw =
-    rec.expenseGroups ?? rec.expenses ?? rec.expense ?? rec.debits ?? rec.directAndIndirectExpenses;
-
-  const incomeGroups = mapLineItems(incomeRaw);
-  const expenseGroups = mapLineItems(expenseRaw);
+  const incomeGroups = mapLineItems(rec.incomeGroups ?? rec.income ?? rec.incomes);
+  const expenseGroups = mapLineItems(rec.expenseGroups ?? rec.expenses ?? rec.expense);
 
   const calcIncome = incomeGroups.reduce((s, x) => s + x.amount, 0);
   const calcExpense = expenseGroups.reduce((s, x) => s + x.amount, 0);
 
-  const totalIncome = pickNumber(rec, ['totalIncome', 'grossIncome', 'totalRevenue', 'incomeTotal'], calcIncome);
-  const totalExpense = pickNumber(rec, ['totalExpense', 'totalExpenses', 'expenseTotal'], calcExpense);
-  const grossProfit = pickNumber(rec, ['grossProfit', 'grossMargin'], totalIncome - totalExpense);
-  const netProfit = pickNumber(rec, ['netProfit', 'netProfitLoss', 'netIncome', 'profitOrLoss'], totalIncome - totalExpense);
+  const totalIncome = pickNumber(
+    rec,
+    ['total_income', 'totalIncome', 'grossIncome', 'totalRevenue'],
+    calcIncome
+  );
+  const totalExpense = pickNumber(
+    rec,
+    ['total_expense', 'totalExpense', 'totalExpenses'],
+    calcExpense
+  );
+  const grossProfit = pickNumber(
+    rec,
+    ['gross_profit', 'grossProfit', 'grossMargin'],
+    totalIncome - totalExpense
+  );
+  const netProfit = pickNumber(
+    rec,
+    ['net_profit', 'netProfit', 'netProfitLoss', 'netIncome'],
+    grossProfit
+  );
 
-  return {
-    totalIncome,
-    totalExpense,
-    grossProfit,
-    netProfit,
-    incomeGroups,
-    expenseGroups,
-  };
+  return { totalIncome, totalExpense, grossProfit, netProfit, incomeGroups, expenseGroups };
 }
 
 function mapBSGroups(raw: unknown): BalanceSheetGroup[] {
@@ -176,41 +181,44 @@ export function normalizeBalanceSheet(raw: unknown): BalanceSheetData {
 
   const totalAssets = pickNumber(
     rec,
-    ['totalAssets', 'assetsTotal'],
+    ['total_assets', 'totalAssets', 'assetsTotal'],
     assets.reduce((s, g) => s + g.total, 0)
   );
   const totalLiabilities = pickNumber(
     rec,
-    ['totalLiabilities', 'liabilitiesTotal', 'totalLiabilitiesAndEquity'],
+    ['total_liabilities', 'totalLiabilities', 'liabilitiesTotal'],
     liabilities.reduce((s, g) => s + g.total, 0)
   );
-  const netWorth = pickNumber(rec, ['netWorth', 'equity', 'capital'], totalAssets - totalLiabilities);
+  const capitalEquity = pickNumber(
+    rec,
+    ['capital_equity', 'capitalEquity', 'netWorth', 'net_worth', 'equity'],
+    totalAssets - totalLiabilities
+  );
 
-  return { totalAssets, totalLiabilities, netWorth, assets, liabilities };
+  return { totalAssets, totalLiabilities, capitalEquity, assets, liabilities };
 }
 
 export function normalizeTrialBalance(raw: unknown): TrialBalanceData {
   const rec = asRecord(raw);
   const rowsRaw = extractArray(raw, ['accounts', 'entries', 'trialBalance', 'rows']);
   const rows: TrialBalanceRow[] = rowsRaw.map((row, idx) => ({
-    id: pickString(row, ['id', 'accountId', 'ledgerId'], `tb-${idx}`),
-    accountName: pickString(row, ['accountName', 'ledgerName', 'name', 'particulars'], 'Account'),
-    groupName: pickString(row, ['groupName', 'parentGroup', 'category'], '') || undefined,
-    debit: pickNumber(row, ['debit', 'debitAmount', 'dr', 'closingDebit']),
-    credit: pickNumber(row, ['credit', 'creditAmount', 'cr', 'closingCredit']),
+    id: pickString(row, ['id', 'account_id', 'accountId', 'ledger_id', 'ledgerId'], `tb-${idx}`),
+    accountName: pickString(
+      row,
+      ['account_name', 'accountName', 'ledger_name', 'ledgerName', 'name', 'particulars'],
+      'Account'
+    ),
+    groupName: pickString(row, ['group_name', 'groupName', 'parentGroup', 'category'], '') || undefined,
+    debit: pickNumber(row, ['debit', 'debit_amount', 'debitAmount', 'dr', 'closing_debit']),
+    credit: pickNumber(row, ['credit', 'credit_amount', 'creditAmount', 'cr', 'closing_credit']),
   }));
 
   const sumDr = rows.reduce((s, r) => s + r.debit, 0);
   const sumCr = rows.reduce((s, r) => s + r.credit, 0);
-  const totalDebit = pickNumber(rec, ['totalDebit', 'debitTotal'], sumDr);
-  const totalCredit = pickNumber(rec, ['totalCredit', 'creditTotal'], sumCr);
+  const totalDebit = pickNumber(rec, ['total_debit', 'totalDebit', 'debitTotal'], sumDr);
+  const totalCredit = pickNumber(rec, ['total_credit', 'totalCredit', 'creditTotal'], sumCr);
 
-  return {
-    rows,
-    totalDebit,
-    totalCredit,
-    isBalanced: Math.abs(totalDebit - totalCredit) < 0.5,
-  };
+  return { rows, totalDebit, totalCredit, isBalanced: Math.abs(totalDebit - totalCredit) < 0.5 };
 }
 
 export function normalizeCashBankFlow(raw: unknown): CashBankFlowData {
@@ -220,12 +228,12 @@ export function normalizeCashBankFlow(raw: unknown): CashBankFlowData {
     : [];
   const txRaw = extractArray(raw, ['transactions', 'postings', 'entries', 'movements']);
 
-  const openingBalance = pickNumber(rec, ['openingBalance', 'opening', 'openingCash', 'openingBank']);
-  const totalInflow = pickNumber(rec, ['totalInflow', 'inflow', 'totalReceipts', 'totalDebit', 'receipts']);
-  const totalOutflow = pickNumber(rec, ['totalOutflow', 'outflow', 'totalPayments', 'totalCredit', 'payments']);
+  const openingBalance = pickNumber(rec, ['opening_balance', 'openingBalance', 'opening']);
+  const totalInflow = pickNumber(rec, ['total_inflow', 'totalInflow', 'inflow', 'total_receipts', 'receipts']);
+  const totalOutflow = pickNumber(rec, ['total_outflow', 'totalOutflow', 'outflow', 'total_payments', 'payments']);
   const closingBalance = pickNumber(
     rec,
-    ['closingBalance', 'closing', 'closingCash', 'closingBank'],
+    ['closing_balance', 'closingBalance', 'closing'],
     openingBalance + totalInflow - totalOutflow
   );
 
@@ -242,17 +250,17 @@ export function normalizeCashBankFlow(raw: unknown): CashBankFlowData {
     const isOut = rawType.includes('out') || rawType.includes('pay') || rawType === 'cr' || credit > debit;
     const amount = pickNumber(row, ['amount', 'value'], isOut ? credit : debit);
     return {
-      id: pickString(row, ['id', 'postingId', 'voucherId'], `flow-${idx}`),
-      date: pickString(row, ['date', 'postingDate', 'voucherDate'], ''),
+      id: pickString(row, ['id', 'posting_id', 'postingId', 'voucher_id'], `flow-${idx}`),
+      date: pickString(row, ['date', 'posting_date', 'postingDate', 'voucher_date'], ''),
       particulars: pickString(
         row,
-        ['particulars', 'narration', 'ledgerName', 'description', 'partyName'],
+        ['particulars', 'narration', 'ledger_name', 'ledgerName', 'description', 'party_name'],
         'Ledger Entry'
       ),
-      voucherNo: pickString(row, ['voucherNo', 'referenceNo', 'billNo'], '') || undefined,
+      voucherNo: pickString(row, ['voucher_no', 'voucherNo', 'reference_no'], '') || undefined,
       type: isOut ? 'outflow' : 'inflow',
       amount,
-      balance: pickOptionalNumber(row, ['balance', 'runningBalance']),
+      balance: pickOptionalNumber(row, ['balance', 'running_balance', 'runningBalance']),
     };
   });
 
@@ -264,31 +272,38 @@ export function normalizeSundryDebtors(raw: unknown): SundryDebtorsData {
   const rows = extractArray(raw, ['debtors', 'customers', 'receivables']);
   const debtors: SundryDebtor[] = rows
     .map((row, idx) => ({
-      id: pickString(row, ['id', 'customerId', 'ledgerId'], `deb-${idx}`),
-      name: pickString(row, ['name', 'customerName', 'ledgerName', 'partyName'], 'Customer'),
-      phone: pickString(row, ['phone', 'mobile', 'contactNo'], '') || undefined,
-      amountDue: pickNumber(row, ['amountDue', 'balance', 'receivable', 'closingBalance', 'dueAmount']),
-      overdueDays: pickOptionalNumber(row, ['overdueDays', 'daysOverdue', 'ageDays']),
-      agingBucket: pickString(row, ['agingBucket', 'aging', 'bucket'], '') || undefined,
-      lastPaymentDate: pickString(row, ['lastPaymentDate', 'lastReceiptDate'], '') || undefined,
+      customerId: pickNumber(row, ['customer_id', 'id', 'ledger_id'], idx + 1),
+      customerName: pickString(row, ['customer_name', 'name', 'ledger_name', 'party_name'], 'Customer'),
+      phone: pickString(row, ['phone', 'mobile', 'contact_no'], '') || undefined,
+      outstandingBalance: pickNumber(row, [
+        'outstanding_balance',
+        'amount_due',
+        'amountDue',
+        'balance',
+        'closing_balance',
+      ]),
+      creditLimit: pickOptionalNumber(row, ['credit_limit', 'creditLimit']),
+      overdueDays: pickOptionalNumber(row, ['overdue_days', 'overdueDays', 'days_overdue']),
+      agingBucket: pickString(row, ['aging_bucket', 'agingBucket', 'aging'], '') || undefined,
+      lastPaymentDate: pickString(row, ['last_payment_date', 'lastPaymentDate'], '') || undefined,
     }))
-    .sort((a, b) => b.amountDue - a.amountDue);
+    .sort((a, b) => b.outstandingBalance - a.outstandingBalance);
 
-  const calcTotal = debtors.reduce((s, d) => s + d.amountDue, 0);
-  const totalReceivable = pickNumber(rec, ['totalReceivable', 'totalDue', 'totalBalance'], calcTotal);
+  const calcTotal = debtors.reduce((s, d) => s + d.outstandingBalance, 0);
+  const totalReceivable = pickNumber(rec, ['total_receivable', 'totalReceivable', 'totalDue'], calcTotal);
   return { totalReceivable, debtors };
 }
 
 export function normalizeLedgerPostings(raw: unknown): LedgerPosting[] {
   const rows = extractArray(raw, ['postings', 'entries', 'transactions', 'ledgerPostings']);
   return rows.map((row, idx) => ({
-    id: pickString(row, ['id', 'postingId', 'voucherId'], `led-${idx}`),
-    date: pickString(row, ['date', 'postingDate', 'voucherDate', 'entryDate'], ''),
-    voucherNo: pickString(row, ['voucherNo', 'referenceNo', 'billNo'], `VCH-${idx + 1}`),
-    voucherType: pickString(row, ['voucherType', 'type', 'entryType'], 'Journal'),
-    ledgerName: pickString(row, ['ledgerName', 'accountName', 'partyName'], 'General Account'),
+    id: pickString(row, ['id', 'posting_id', 'postingId', 'voucher_id'], `led-${idx}`),
+    date: pickString(row, ['date', 'posting_date', 'postingDate', 'voucher_date', 'entry_date'], ''),
+    voucherNo: pickString(row, ['voucher_no', 'voucherNo', 'voucher_number', 'reference_no'], `VCH-${idx + 1}`),
+    voucherType: pickString(row, ['voucher_type', 'voucherType', 'type'], 'Journal'),
+    ledgerName: pickString(row, ['ledger_name', 'ledgerName', 'account_name', 'accountName'], 'Ledger'),
     particulars: pickString(row, ['particulars', 'narration', 'description', 'remarks'], '—'),
-    debit: pickNumber(row, ['debit', 'debitAmount', 'dr']),
-    credit: pickNumber(row, ['credit', 'creditAmount', 'cr']),
+    debit: pickNumber(row, ['debit', 'debit_amount', 'debitAmount', 'dr']),
+    credit: pickNumber(row, ['credit', 'credit_amount', 'creditAmount', 'cr']),
   }));
 }

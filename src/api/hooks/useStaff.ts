@@ -5,17 +5,22 @@ import {
   fetchActiveCashiers,
   fetchAuthorRoyaltySummary,
   fetchCashierReport,
+  fetchCodOrders,
+  fetchDeliveryBoys,
+  fetchEmployeeLeaves,
+  fetchEmployees,
   fetchPaidSalary,
   fetchPendingSalary,
+  fetchProductFeedbacks,
 } from '@/api/modules/staff';
 
 const REPORT_STALE_MS = 5 * 60 * 1000;
 
-export function useAuthorRoyaltySummary(search?: string) {
+export function useAuthorRoyaltySummary() {
   const range = useGlobalDateRange();
   return useQuery({
-    queryKey: queryKeys.staff.authorRoyaltySummary(range, search),
-    queryFn: () => fetchAuthorRoyaltySummary(range, search),
+    queryKey: queryKeys.staff.authorRoyaltySummary(range),
+    queryFn: () => fetchAuthorRoyaltySummary(range),
     staleTime: REPORT_STALE_MS,
     refetchOnWindowFocus: true,
   });
@@ -57,5 +62,55 @@ export function usePaidSalary() {
     queryFn: () => fetchPaidSalary(range),
     staleTime: REPORT_STALE_MS,
     refetchOnWindowFocus: true,
+  });
+}
+
+export function useEmployees(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.staff.employees(),
+    queryFn: fetchEmployees,
+    staleTime: REPORT_STALE_MS,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useEmployeeLeaves(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.staff.employeeLeaves(),
+    queryFn: fetchEmployeeLeaves,
+    staleTime: REPORT_STALE_MS,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useDeliveryBoys(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.logistics.deliveryBoys(),
+    queryFn: fetchDeliveryBoys,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useCodOrders(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.logistics.codOrders(),
+    queryFn: fetchCodOrders,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useProductFeedbacks(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.feedback.productFeedbacks(),
+    queryFn: fetchProductFeedbacks,
+    staleTime: REPORT_STALE_MS,
+    refetchOnWindowFocus: true,
+    enabled,
   });
 }

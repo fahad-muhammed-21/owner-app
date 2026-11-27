@@ -28,11 +28,11 @@ export interface TaxDetailData {
 
 export function normalizeTaxSummary(raw: unknown): TaxSummaryData {
   const rec = asRecord(raw);
-  const outputTax = pickNumber(rec, ['outputTax', 'taxOut', 'salesTax', 'outputGst']);
-  const inputTax = pickNumber(rec, ['inputTax', 'taxIn', 'purchaseTax', 'inputGst']);
+  const outputTax = pickNumber(rec, ['output_tax', 'outputTax', 'tax_out', 'sales_tax', 'total_tax_out']);
+  const inputTax = pickNumber(rec, ['input_tax', 'inputTax', 'tax_in', 'purchase_tax', 'total_tax_in']);
   const netLiability = pickNumber(
     rec,
-    ['netLiability', 'netTaxPayable', 'payableTax', 'netGst'],
+    ['net_liability', 'netLiability', 'net_tax_payable', 'payable_tax'],
     outputTax - inputTax
   );
 
@@ -40,28 +40,28 @@ export function normalizeTaxSummary(raw: unknown): TaxSummaryData {
     outputTax,
     inputTax,
     netLiability,
-    cgst: pickOptionalNumber(rec, ['cgst', 'netCgst']),
-    sgst: pickOptionalNumber(rec, ['sgst', 'netSgst']),
-    igst: pickOptionalNumber(rec, ['igst', 'netIgst']),
+    cgst: pickOptionalNumber(rec, ['cgst', 'net_cgst']),
+    sgst: pickOptionalNumber(rec, ['sgst', 'net_sgst']),
+    igst: pickOptionalNumber(rec, ['igst', 'net_igst']),
   };
 }
 
 export function normalizeTaxDetail(raw: unknown): TaxDetailData {
   const rec = asRecord(raw);
-  const rows = extractArray(raw, ['slabs', 'taxRates', 'items', 'entries']);
+  const rows = extractArray(raw, ['slabs', 'tax_rates', 'taxRates', 'items', 'entries']);
   const slabs: TaxSlabItem[] = rows.map((row, idx) => {
-    const cgst = pickNumber(row, ['cgst', 'cgstAmount']);
-    const sgst = pickNumber(row, ['sgst', 'sgstAmount']);
-    const igst = pickNumber(row, ['igst', 'igstAmount']);
+    const cgst = pickNumber(row, ['cgst', 'cgst_amount', 'cgstAmount']);
+    const sgst = pickNumber(row, ['sgst', 'sgst_amount', 'sgstAmount']);
+    const igst = pickNumber(row, ['igst', 'igst_amount', 'igstAmount']);
     return {
-      id: pickString(row, ['id', 'taxId', 'slabId'], `tax-${idx}`),
-      slabName: pickString(row, ['slabName', 'taxName', 'gstRateName', 'name'], 'GST Slab'),
-      ratePercent: pickNumber(row, ['ratePercent', 'rate', 'taxPercent', 'gstPercent']),
-      taxableAmount: pickNumber(row, ['taxableAmount', 'taxableValue', 'baseAmount']),
+      id: pickString(row, ['id', 'tax_id', 'taxId', 'slab_id'], `tax-${idx}`),
+      slabName: pickString(row, ['slab_name', 'slabName', 'tax_name', 'title', 'name'], 'GST Slab'),
+      ratePercent: pickNumber(row, ['rate_percent', 'ratePercent', 'rate', 'tax_percent']),
+      taxableAmount: pickNumber(row, ['taxable_amount', 'taxableAmount', 'taxable_value', 'base_amount']),
       cgst,
       sgst,
       igst,
-      totalTax: pickNumber(row, ['totalTax', 'taxAmount', 'gstAmount', 'amount'], cgst + sgst + igst),
+      totalTax: pickNumber(row, ['total_tax', 'totalTax', 'tax_amount', 'gst_amount', 'amount'], cgst + sgst + igst),
     };
   });
 
@@ -69,8 +69,8 @@ export function normalizeTaxDetail(raw: unknown): TaxDetailData {
   const calcTax = slabs.reduce((s, r) => s + r.totalTax, 0);
 
   return {
-    totalTaxable: pickNumber(rec, ['totalTaxable', 'taxableAmount'], calcTaxable),
-    totalTax: pickNumber(rec, ['totalTax', 'taxAmount'], calcTax),
+    totalTaxable: pickNumber(rec, ['total_taxable', 'totalTaxable', 'taxable_amount'], calcTaxable),
+    totalTax: pickNumber(rec, ['total_tax', 'totalTax', 'tax_amount'], calcTax),
     slabs,
   };
 }

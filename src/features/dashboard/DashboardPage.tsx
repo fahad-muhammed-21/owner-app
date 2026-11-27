@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import type { RecentTransaction } from '@/api/adapters/dashboard';
 import {
   useBestSellingProducts,
   useDashboardCustomerCount,
@@ -21,11 +22,11 @@ import {
   useRecentPurchases,
   useRecentSales,
 } from '@/api/hooks/useDashboard';
-import type { OverviewGranularity } from '@/api/modules/dashboard';
 import { queryKeys } from '@/api/queryKeys';
 import {
   AmountText,
   Badge,
+  BottomSheet,
   Card,
   ChartSkeleton,
   EmptyState,
@@ -39,15 +40,17 @@ import {
   SegmentedControl,
 } from '@/components/ui';
 import { formatRangeLabel, formatShortDate, getTimeGreeting } from '@/lib/dates';
-import { formatINR } from '@/lib/format';
+import { formatINR, formatNumber } from '@/lib/format';
 import { useAuthStore } from '@/store/authStore';
 import { useFilterStore } from '@/store/filterStore';
 import { useUIStore } from '@/store/uiStore';
 
-const GRANULARITY_OPTIONS: ReadonlyArray<{ id: OverviewGranularity; label: string }> = [
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekly', label: 'Weekly' },
-  { id: 'monthly', label: 'Monthly' },
+type ChartMetric = 'totalAmount' | 'totalSales' | 'unitsSold';
+
+const METRIC_OPTIONS: ReadonlyArray<{ id: ChartMetric; label: string }> = [
+  { id: 'totalAmount', label: 'Amount (₹)' },
+  { id: 'totalSales', label: 'Bills' },
+  { id: 'unitsSold', label: 'Units' },
 ];
 
 export function DashboardPage() {
@@ -56,14 +59,15 @@ export function DashboardPage() {
   const { fromDate, toDate, label: periodLabel } = useFilterStore();
   const setDateSheetOpen = useUIStore((s) => s.setDateSheetOpen);
 
-  const [granularity, setGranularity] = useState<OverviewGranularity>('daily');
+  const [chartMetric, setChartMetric] = useState<ChartMetric>('totalAmount');
+  const [selectedSale, setSelectedSale] = useState<RecentTransaction | null>(null);
 
   const revenueQ = useDashboardRevenue();
   const totalSalesQ = useDashboardTotalSales();
   const totalPurchasesQ = useDashboardTotalPurchases();
   const customerCountQ = useDashboardCustomerCount();
   const newCustomerCountQ = useDashboardNewCustomerCount();
-  const overviewQ = useDashboardSaleOverview(granularity);
+  const overviewQ = useDashboardSaleOverview();
   const bestSellersQ = useBestSellingProducts();
   const recentSalesQ = useRecentSales();
   const recentPurchasesQ = useRecentPurchases();
@@ -71,20 +75,16 @@ export function DashboardPage() {
   const handleRefresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 
-  const greeting = getTimeGreeting();
-  const ownerName = user?.name || 'Chairman';
-
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <div className="space-y-5">
-        {/* Greeting + Date Chip */}
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {greeting},
+              {getTimeGreeting()},
             </p>
             <h2 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {ownerName}
+              {user?.name || 'Owner'}
             </h2>
           </div>
 
@@ -129,8 +129,9 @@ export function DashboardPage() {
               />
             ) : (
               <KpiCard
-                label="Total Sales"
+                label="Total Sales Count"
                 value={totalSalesQ.data?.value ?? 0}
+                isCurrency={false}
                 changePercent={totalSalesQ.data?.changePercent}
                 subtitle={totalSalesQ.data?.subtitle}
                 loading={totalSalesQ.isLoading}
@@ -147,6 +148,7 @@ export function DashboardPage() {
               <KpiCard
                 label="Total Purchases"
                 value={totalPurchasesQ.data?.value ?? 0}
+                isCurrency={false}
                 changePercent={totalPurchasesQ.data?.changePercent}
                 subtitle={totalPurchasesQ.data?.subtitle}
                 loading={totalPurchasesQ.isLoading}
@@ -191,30 +193,30 @@ export function DashboardPage() {
 
         {/* Sales Overview Chart */}
         <section aria-label="Sales overview chart" className="space-y-2.5">
-          <SectionHeader title="Sales Overview" subtitle="Revenue trend" />
+          <SectionHeader title="Sales Overview" subtitle="Monthly performance" />
           {overviewQ.isLoading ? (
             <ChartSkeleton />
           ) : overviewQ.isError ? (
             <ErrorState
-              title="Sales chart unavailable"
+              title="Sales overview unavailable"
               error={overviewQ.error}
               onRetry={() => void overviewQ.refetch()}
             />
           ) : !overviewQ.data?.length ? (
-            <EmptyState title="No chart points" description="No sales trend data for this range." />
+            <EmptyState title="No overview data" />
           ) : (
             <Card>
               <SegmentedControl
-                options={GRANULARITY_OPTIONS}
-                value={granularity}
-                onChange={setGranularity}
+                options={METRIC_OPTIONS}
+                value={chartMetric}
+                onChange={setChartMetric}
                 className="mb-4"
               />
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
                     data={overviewQ.data}
-                    margin={{ top: 6, right: 6, left: -14, bottom: 0 }}
+                    margin={{ top: 6, right: 6, left: -12, bottom: 0 }}
                   >
                     <defs>
                       <linearGradient id="oliveSalesGrad" x1="0" y1="0" x2="0" y2="1">
@@ -233,7 +235,11 @@ export function DashboardPage() {
                       tick={{ fontSize: 10, fill: '#64748b' }}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(v: number) => formatINR(v, { compact: true })}
+                      tickFormatter={(v: number) =>
+                        chartMetric === 'totalAmount'
+                          ? formatINR(v, { compact: true })
+                          : formatNumber(v, true)
+                      }
                     />
                     <Tooltip
                       contentStyle={{
@@ -243,11 +249,18 @@ export function DashboardPage() {
                         color: '#f8fafc',
                         fontSize: 12,
                       }}
-                      formatter={(val: number) => [formatINR(val), 'Sales']}
+                      formatter={(val: number) => [
+                        chartMetric === 'totalAmount' ? formatINR(val) : formatNumber(val),
+                        chartMetric === 'totalAmount'
+                          ? 'Amount'
+                          : chartMetric === 'totalSales'
+                            ? 'Bills'
+                            : 'Units',
+                      ]}
                     />
                     <Area
                       type="monotone"
-                      dataKey="sales"
+                      dataKey={chartMetric}
                       stroke="#5B7F2B"
                       strokeWidth={2.5}
                       fillOpacity={1}
@@ -264,7 +277,7 @@ export function DashboardPage() {
         {/* Best-Selling Products */}
         <section aria-label="Best-selling products" className="space-y-2.5">
           <SectionHeader
-            title="Best-Selling Titles"
+            title="Best-Selling Products"
             subtitle="Top 5 by revenue"
             to="/stock"
             actionLabel="All stock"
@@ -282,12 +295,11 @@ export function DashboardPage() {
           ) : (
             <RankedBarList
               items={bestSellersQ.data.slice(0, 5).map((item) => ({
-                id: item.id,
-                label: item.name,
-                sublabel: item.authorOrCategory,
-                value: item.revenue,
-                secondaryCount: item.quantity,
-                secondaryUnit: 'copies',
+                id: item.productId,
+                label: item.alias,
+                value: item.totalRevenue,
+                secondaryCount: item.totalSoldQuantity,
+                secondaryUnit: 'units',
               }))}
             />
           )}
@@ -311,17 +323,18 @@ export function DashboardPage() {
               {recentSalesQ.data.slice(0, 5).map((tx) => (
                 <ListRow
                   key={tx.id}
+                  onClick={tx.details.length ? () => setSelectedSale(tx) : undefined}
                   title={tx.partyName}
-                  subtitle={`${tx.invoiceNo} · ${formatShortDate(tx.date)}`}
+                  subtitle={`#${tx.invoice}${
+                    tx.voucherNumber ? ` · Vch ${tx.voucherNumber}` : ''
+                  } · ${formatShortDate(tx.date)}`}
                   badge={
-                    tx.paymentMode ? (
-                      <Badge variant={tx.paymentMode === 'Credit' ? 'amber' : 'olive'}>
-                        {tx.paymentMode}
-                      </Badge>
-                    ) : undefined
+                    <Badge variant={tx.status.toLowerCase() === 'completed' ? 'emerald' : 'olive'}>
+                      {tx.status}
+                    </Badge>
                   }
                   rightTop={<AmountText value={tx.amount} />}
-                  rightBottom={tx.status}
+                  rightBottom={tx.paymentMode}
                 />
               ))}
             </Card>
@@ -351,14 +364,8 @@ export function DashboardPage() {
                 <ListRow
                   key={tx.id}
                   title={tx.partyName}
-                  subtitle={`${tx.invoiceNo} · ${formatShortDate(tx.date)}`}
-                  badge={
-                    tx.status ? (
-                      <Badge variant={tx.status === 'Pending' ? 'amber' : 'slate'}>
-                        {tx.status}
-                      </Badge>
-                    ) : undefined
-                  }
+                  subtitle={`#${tx.invoice} · ${formatShortDate(tx.date)}`}
+                  badge={<Badge variant="slate">{tx.status}</Badge>}
                   rightTop={<AmountText value={tx.amount} />}
                   rightBottom={tx.paymentMode}
                 />
@@ -367,6 +374,31 @@ export function DashboardPage() {
           )}
         </section>
       </div>
+
+      {/* Invoice Line Items Sheet */}
+      <BottomSheet
+        open={Boolean(selectedSale)}
+        onClose={() => setSelectedSale(null)}
+        title={`Invoice #${selectedSale?.invoice ?? ''}`}
+        subtitle={
+          selectedSale
+            ? `${selectedSale.partyName} · ${formatShortDate(selectedSale.date)}`
+            : undefined
+        }
+      >
+        {selectedSale && (
+          <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+            {selectedSale.details.map((line, i) => (
+              <ListRow
+                key={`${line.productId}-${i}`}
+                title={line.productAlias}
+                subtitle={`${line.quantity} ${line.unitName} × ${formatINR(line.price)}`}
+                rightTop={<AmountText value={line.total} decimals />}
+              />
+            ))}
+          </Card>
+        )}
+      </BottomSheet>
     </PullToRefresh>
   );
 }

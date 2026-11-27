@@ -1,7 +1,7 @@
-import { z } from 'zod';
 import {
   asRecord,
   extractArray,
+  isRecord,
   pickNumber,
   pickOptionalNumber,
   pickString,
@@ -12,99 +12,115 @@ export interface KpiMetric {
   value: number;
   changePercent?: number;
   subtitle?: string;
-  previousValue?: number;
 }
 
 export interface SaleOverviewPoint {
+  monthKey: string;
   label: string;
-  date?: string;
-  sales: number;
-  purchases?: number;
-  orders?: number;
+  totalSales: number;
+  unitsSold: number;
+  totalAmount: number;
 }
 
 export interface BestSellingProduct {
-  id: string;
-  name: string;
-  authorOrCategory?: string;
+  productId: string;
+  alias: string;
+  totalSoldQuantity: number;
+  totalRevenue: number;
+}
+
+export interface RecentSaleLineItem {
+  productId: string;
+  productAlias: string;
   quantity: number;
-  revenue: number;
+  unitName: string;
+  price: number;
+  total: number;
 }
 
 export interface RecentTransaction {
   id: string;
-  invoiceNo: string;
-  partyName: string;
+  invoice: string;
+  voucherNumber: string;
   date: string;
+  partyName: string;
   amount: number;
+  status: string;
   paymentMode?: string;
-  status?: string;
+  details: RecentSaleLineItem[];
 }
-
-const KpiSchema = z
-  .object({
-    amount: z.union([z.number(), z.string()]).optional(),
-    total: z.union([z.number(), z.string()]).optional(),
-    value: z.union([z.number(), z.string()]).optional(),
-    count: z.union([z.number(), z.string()]).optional(),
-  })
-  .passthrough();
 
 export function normalizeKpiMetric(raw: unknown, valueKeys: string[]): KpiMetric {
   if (typeof raw === 'number' || typeof raw === 'string') {
     return { value: toNumber(raw) };
   }
   const rec = asRecord(raw);
-  KpiSchema.safeParse(rec);
-
   const value = pickNumber(rec, [
     ...valueKeys,
+    'revenue',
+    'total_sale_count',
+    'total_purchase_count',
+    'total_sales',
+    'total_purchases',
+    'customer_count',
+    'new_customer_count',
     'amount',
     'total',
-    'value',
     'count',
-    'totalAmount',
-    'netAmount',
+    'value',
   ]);
   const changePercent = pickOptionalNumber(rec, [
     'changePercent',
+    'change_percent',
     'growthPercent',
-    'percentageChange',
-    'deltaPercent',
-    'trend',
+    'growth_percent',
     'growth',
   ]);
-  const previousValue = pickOptionalNumber(rec, [
-    'previousValue',
-    'previousAmount',
-    'prevTotal',
-    'previousCount',
-  ]);
-  const subtitle = pickString(rec, ['subtitle', 'periodLabel', 'note'], '') || undefined;
+  const todayCount = pickOptionalNumber(rec, ['today_sale_count', 'today_purchase_count', 'today_count']);
+  const subtitle =
+    todayCount !== undefined
+      ? `Today: ${todayCount}`
+      : pickString(rec, ['subtitle', 'periodLabel', 'note'], '') || undefined;
 
-  return { value, changePercent, previousValue, subtitle };
+  return { value, changePercent, subtitle };
 }
 
 export function normalizeSaleOverview(raw: unknown): SaleOverviewPoint[] {
-  const rows = extractArray(raw, ['points', 'series', 'chartData', 'overview', 'sales']);
+  const rec = asRecord(raw);
+  if (!Array.isArray(raw) && Object.keys(rec).length > 0 && !('items' in rec) && !('data' in rec)) {
+    return Object.entries(rec)
+      .filter(([, val]) => isRecord(val))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([monthKey, val]) => {
+        const row = val as Record<string, unknown>;
+        const monthName = pickString(row, ['Month', 'month', 'label'], monthKey);
+        return {
+          monthKey,
+          label: monthName.slice(0, 3),
+          totalSales: pickNumber(row, ['total_sales', 'totalSales', 'count']),
+          unitsSold: pickNumber(row, ['total_product_saled', 'total_product_sold', 'units']),
+          totalAmount: pickNumber(row, ['total_amount', 'totalAmount', 'sales', 'amount']),
+        };
+      });
+  }
+
+  const rows = extractArray(raw, ['points', 'series', 'chartData', 'overview']);
   return rows.map((row, idx) => ({
-    label: pickString(row, ['label', 'dateLabel', 'period', 'day', 'month', 'date'], `P${idx + 1}`),
-    date: pickString(row, ['date', 'entryDate', 'createdAt'], '') || undefined,
-    sales: pickNumber(row, ['sales', 'totalSales', 'saleAmount', 'revenue', 'amount', 'value']),
-    purchases: pickOptionalNumber(row, ['purchases', 'totalPurchases', 'purchaseAmount']),
-    orders: pickOptionalNumber(row, ['orders', 'billCount', 'invoiceCount', 'count']),
+    monthKey: pickString(row, ['monthKey', 'period', 'date'], `m-${idx}`),
+    label: pickString(row, ['Month', 'month', 'label', 'dateLabel'], `P${idx + 1}`).slice(0, 5),
+    totalSales: pickNumber(row, ['total_sales', 'totalSales', 'orders', 'count']),
+    unitsSold: pickNumber(row, ['total_product_saled', 'total_product_sold', 'units']),
+    totalAmount: pickNumber(row, ['total_amount', 'totalAmount', 'sales', 'totalSales', 'amount']),
   }));
 }
 
 export function normalizeBestSellingProducts(raw: unknown): BestSellingProduct[] {
   const rows = extractArray(raw, ['products', 'bestSellers', 'topProducts']);
   return rows.map((row, idx) => ({
-    id: pickString(row, ['id', 'productId', 'itemId', 'sku'], `prod-${idx}`),
-    name: pickString(row, ['name', 'productName', 'title', 'bookTitle', 'itemName'], 'Untitled Book'),
-    authorOrCategory:
-      pickString(row, ['author', 'authorName', 'category', 'groupName', 'isbn'], '') || undefined,
-    quantity: pickNumber(row, ['quantity', 'qty', 'soldQty', 'unitsSold', 'count']),
-    revenue: pickNumber(row, ['revenue', 'totalRevenue', 'salesAmount', 'amount', 'total']),
+    productId: pickString(row, ['product_id', 'productId', 'id'], `prod-${idx}`),
+    alias: pickString(row, ['alias', 'product_alias', 'name', 'productName', 'title'], 'Untitled Book'),
+    totalSoldQuantity: pickNumber(row, ['total_sold_quantity', 'quantity', 'qty', 'soldQty']),
+    totalRevenue: pickNumber(row, ['total_revenue', 'revenue', 'salesAmount', 'amount']),
   }));
 }
 
@@ -112,30 +128,34 @@ export function normalizeRecentTransactions(
   raw: unknown,
   kind: 'sale' | 'purchase'
 ): RecentTransaction[] {
-  const rows = extractArray(raw, [
-    kind === 'sale' ? 'sales' : 'purchases',
-    'transactions',
-    'invoices',
-    'bills',
-  ]);
+  const rows = extractArray(raw, [kind === 'sale' ? 'sales' : 'purchases', 'invoices', 'items']);
+  return rows.map((row, idx) => {
+    const rawDetails = Array.isArray(row.details) ? row.details : [];
+    const details: RecentSaleLineItem[] = rawDetails.filter(isRecord).map((d, j) => ({
+      productId: pickString(d, ['product_id', 'productId', 'product'], `item-${j}`),
+      productAlias: pickString(d, ['product_alias', 'alias', 'name'], 'Item'),
+      quantity: pickNumber(d, ['quantity', 'qty']),
+      unitName: pickString(d, ['unit_name', 'unit'], 'Pcs'),
+      price: pickNumber(d, ['price', 'rate']),
+      total: pickNumber(d, ['total', 'amount']),
+    }));
 
-  return rows.map((row, idx) => ({
-    id: pickString(row, ['id', 'invoiceId', 'billId', 'purchaseId'], `${kind}-${idx}`),
-    invoiceNo: pickString(
-      row,
-      ['invoiceNo', 'billNo', 'voucherNo', 'referenceNo', 'number'],
-      kind === 'sale' ? `INV-${100 + idx}` : `PUR-${100 + idx}`
-    ),
-    partyName: pickString(
-      row,
-      kind === 'sale'
-        ? ['customerName', 'partyName', 'ledgerName', 'buyerName', 'clientName']
-        : ['supplierName', 'vendorName', 'partyName', 'ledgerName'],
-      kind === 'sale' ? 'Walk-in Customer' : 'Vendor'
-    ),
-    date: pickString(row, ['date', 'invoiceDate', 'billDate', 'voucherDate', 'createdAt'], ''),
-    amount: pickNumber(row, ['amount', 'netAmount', 'grandTotal', 'totalAmount', 'total']),
-    paymentMode: pickString(row, ['paymentMode', 'settlementMode', 'payMode', 'mode'], '') || undefined,
-    status: pickString(row, ['status', 'paymentStatus'], '') || undefined,
-  }));
+    return {
+      id: pickString(row, ['id', 'invoice'], `${kind}-${idx}`),
+      invoice: pickString(row, ['invoice', 'invoiceNo', 'invoice_no', 'billNo'], `${kind.toUpperCase()}-${idx + 1}`),
+      voucherNumber: pickString(row, ['voucher_number', 'voucherNo'], ''),
+      date: pickString(row, ['date', 'invoiceDate', 'billDate', 'created_at'], ''),
+      partyName: pickString(
+        row,
+        kind === 'sale'
+          ? ['customer', 'customer_name', 'customerName', 'partyName']
+          : ['vendor', 'vendor_name', 'vendorName', 'supplier_name', 'supplierName', 'partyName'],
+        kind === 'sale' ? 'Walk-in Customer' : 'Vendor'
+      ),
+      amount: pickNumber(row, ['amount', 'total_amount', 'netAmount', 'grandTotal']),
+      status: pickString(row, ['status'], kind === 'sale' ? 'Completed' : 'Received'),
+      paymentMode: pickString(row, ['paymentMode', 'payment_mode', 'mode'], '') || undefined,
+      details,
+    };
+  });
 }

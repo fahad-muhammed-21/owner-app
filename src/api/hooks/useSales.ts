@@ -1,16 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/api/queryKeys';
 import { useGlobalDateRange } from '@/hooks/useGlobalDateRange';
 import {
+  approveSaleReturn,
+  fetchCustomerSalesHistory,
   fetchDiscountsReport,
   fetchGroupWisePurchase,
   fetchGroupWiseSale,
   fetchPurchaseReturnsSummary,
   fetchPurchasesSettlement,
   fetchPurchasesSummary,
+  fetchSaleReturns,
   fetchSaleReturnsSummary,
+  fetchSalesOrders,
   fetchSalesSettlement,
   fetchSalesSummary,
+  rejectSaleReturn,
+  updateSalesOrdersStatus,
 } from '@/api/modules/sales';
 
 const REPORT_STALE_MS = 5 * 60 * 1000;
@@ -111,5 +117,59 @@ export function useDiscountsReport(enabled = true) {
     staleTime: REPORT_STALE_MS,
     refetchOnWindowFocus: true,
     enabled,
+  });
+}
+
+export function useSalesOrders(status?: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.sales.orders(status),
+    queryFn: () => fetchSalesOrders(status),
+    staleTime: REPORT_STALE_MS,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useUpdateSalesOrderStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderIds: number[]) => updateSalesOrdersStatus(orderIds),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.sales.all }),
+  });
+}
+
+export function useCustomerSalesHistory(customerId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.sales.byCustomer(customerId ?? 0),
+    queryFn: () => fetchCustomerSalesHistory(customerId!),
+    staleTime: REPORT_STALE_MS,
+    enabled: customerId !== null && customerId > 0,
+  });
+}
+
+export function useSaleReturns(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.sales.returnRequests(),
+    queryFn: fetchSaleReturns,
+    staleTime: REPORT_STALE_MS,
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
+
+export function useApproveSaleReturn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: number) => approveSaleReturn(requestId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.sales.all }),
+  });
+}
+
+export function useRejectSaleReturn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, reason }: { requestId: number; reason: string }) =>
+      rejectSaleReturn(requestId, reason),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.sales.all }),
   });
 }

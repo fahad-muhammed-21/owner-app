@@ -1,15 +1,21 @@
-import { apiGet } from '@/api/client';
+import { apiGet, apiPost } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import { buildDateQueryParams, DateRangeParams } from '@/api/params';
+import { API_PARAM_NAMES, buildDateQueryParams, buildQueryParams, DateRangeParams } from '@/api/params';
 import {
+  CustomerSalesHistory,
   DiscountReportItem,
   GroupWiseItem,
+  normalizeCustomerSalesHistory,
   normalizeDiscountReport,
   normalizeGroupWise,
   normalizeReturnsSummary,
+  normalizeSaleReturns,
+  normalizeSalesOrders,
   normalizeSettlements,
   normalizeTradeSummary,
   ReturnSummary,
+  SaleReturnRequest,
+  SalesOrderItem,
   SettlementSlice,
   TradeSummary,
 } from '@/api/adapters/sales';
@@ -29,9 +35,7 @@ export async function fetchPurchasesSummary(range: DateRangeParams): Promise<Tra
   return normalizeTradeSummary(raw);
 }
 
-export async function fetchPurchasesSettlement(
-  range: DateRangeParams
-): Promise<SettlementSlice[]> {
+export async function fetchPurchasesSettlement(range: DateRangeParams): Promise<SettlementSlice[]> {
   const raw = await apiGet(API_ENDPOINTS.REPORT_PURCHASES_SETTLEMENT, buildDateQueryParams(range));
   return normalizeSettlements(raw);
 }
@@ -41,9 +45,7 @@ export async function fetchSaleReturnsSummary(range: DateRangeParams): Promise<R
   return normalizeReturnsSummary(raw);
 }
 
-export async function fetchPurchaseReturnsSummary(
-  range: DateRangeParams
-): Promise<ReturnSummary> {
+export async function fetchPurchaseReturnsSummary(range: DateRangeParams): Promise<ReturnSummary> {
   const raw = await apiGet(
     API_ENDPOINTS.REPORT_PURCHASE_RETURNS_SUMMARY,
     buildDateQueryParams(range)
@@ -64,4 +66,36 @@ export async function fetchGroupWisePurchase(range: DateRangeParams): Promise<Gr
 export async function fetchDiscountsReport(range: DateRangeParams): Promise<DiscountReportItem[]> {
   const raw = await apiGet(API_ENDPOINTS.REPORT_DISCOUNTS, buildDateQueryParams(range));
   return normalizeDiscountReport(raw);
+}
+
+export async function fetchSalesOrders(status?: string): Promise<SalesOrderItem[]> {
+  const raw = await apiGet(
+    API_ENDPOINTS.TRANSACTION_SALES_ORDERS,
+    buildQueryParams({ [API_PARAM_NAMES.status]: status })
+  );
+  return normalizeSalesOrders(raw);
+}
+
+export async function updateSalesOrdersStatus(orderIds: number[]): Promise<unknown> {
+  return apiPost(API_ENDPOINTS.TRANSACTION_SALE_ORDERS_UPDATE_STATUS, { order_ids: orderIds });
+}
+
+export async function fetchCustomerSalesHistory(
+  customerId: number | string
+): Promise<CustomerSalesHistory> {
+  const raw = await apiGet(`${API_ENDPOINTS.REPORT_SALE_BY_CUSTOMER}/${customerId}`);
+  return normalizeCustomerSalesHistory(raw);
+}
+
+export async function fetchSaleReturns(): Promise<SaleReturnRequest[]> {
+  const raw = await apiGet(API_ENDPOINTS.TRANSACTION_SALE_RETURNS);
+  return normalizeSaleReturns(raw);
+}
+
+export async function approveSaleReturn(requestId: number): Promise<unknown> {
+  return apiPost(API_ENDPOINTS.TRANSACTION_SALE_RETURN_APPROVE, { request_id: requestId });
+}
+
+export async function rejectSaleReturn(requestId: number, reason: string): Promise<unknown> {
+  return apiPost(API_ENDPOINTS.TRANSACTION_SALE_RETURN_REJECT, { request_id: requestId, reason });
 }

@@ -1,6 +1,6 @@
 import { apiGet } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import { API_PARAM_NAMES, buildDateQueryParams, buildReportQueryParams, DateRangeParams } from '@/api/params';
+import { buildDateQueryParams, DateRangeParams } from '@/api/params';
 import {
   BestSellingProduct,
   KpiMetric,
@@ -12,42 +12,49 @@ import {
   SaleOverviewPoint,
 } from '@/api/adapters/dashboard';
 
-export type OverviewGranularity = 'daily' | 'weekly' | 'monthly';
-
 export async function fetchDashboardRevenue(range: DateRangeParams): Promise<KpiMetric> {
   const raw = await apiGet(API_ENDPOINTS.DASHBOARD_REVENUE, buildDateQueryParams(range));
-  return normalizeKpiMetric(raw, ['revenue', 'totalRevenue']);
+  return normalizeKpiMetric(raw, ['revenue', 'total_revenue']);
 }
 
 export async function fetchDashboardSaleOverview(
-  range: DateRangeParams,
-  granularity: OverviewGranularity
+  range: DateRangeParams
 ): Promise<SaleOverviewPoint[]> {
-  const raw = await apiGet(
-    API_ENDPOINTS.DASHBOARD_SALE_OVERVIEW,
-    buildReportQueryParams(range, undefined, { [API_PARAM_NAMES.granularity]: granularity })
-  );
+  const raw = await apiGet(API_ENDPOINTS.DASHBOARD_SALE_OVERVIEW, buildDateQueryParams(range));
   return normalizeSaleOverview(raw);
 }
 
 export async function fetchDashboardTotalSales(range: DateRangeParams): Promise<KpiMetric> {
   const raw = await apiGet(API_ENDPOINTS.DASHBOARD_TOTAL_SALES, buildDateQueryParams(range));
-  return normalizeKpiMetric(raw, ['totalSales', 'sales']);
+  return normalizeKpiMetric(raw, ['total_sale_count', 'total_sales', 'totalSales', 'count']);
 }
 
 export async function fetchDashboardTotalPurchases(range: DateRangeParams): Promise<KpiMetric> {
   const raw = await apiGet(API_ENDPOINTS.DASHBOARD_TOTAL_PURCHASES, buildDateQueryParams(range));
-  return normalizeKpiMetric(raw, ['totalPurchases', 'purchases']);
+  return normalizeKpiMetric(raw, [
+    'total_purchase_count',
+    'total_purchases',
+    'totalPurchases',
+    'count',
+  ]);
 }
 
 export async function fetchDashboardCustomerCount(range: DateRangeParams): Promise<KpiMetric> {
   const raw = await apiGet(API_ENDPOINTS.DASHBOARD_CUSTOMER_COUNT, buildDateQueryParams(range));
-  return normalizeKpiMetric(raw, ['customerCount', 'totalCustomers', 'count']);
+  return normalizeKpiMetric(raw, ['customer_count', 'customerCount', 'total_customers', 'count']);
 }
 
 export async function fetchDashboardNewCustomerCount(range: DateRangeParams): Promise<KpiMetric> {
-  const raw = await apiGet(API_ENDPOINTS.DASHBOARD_NEW_CUSTOMER_COUNT, buildDateQueryParams(range));
-  return normalizeKpiMetric(raw, ['newCustomerCount', 'newCustomers', 'count']);
+  const raw = await apiGet(
+    API_ENDPOINTS.DASHBOARD_NEW_CUSTOMER_COUNT,
+    buildDateQueryParams(range)
+  );
+  return normalizeKpiMetric(raw, [
+    'new_customer_count',
+    'newCustomerCount',
+    'new_customers',
+    'count',
+  ]);
 }
 
 export async function fetchBestSellingProducts(
@@ -66,6 +73,9 @@ export async function fetchRecentSales(range: DateRangeParams): Promise<RecentTr
 }
 
 export async function fetchRecentPurchases(range: DateRangeParams): Promise<RecentTransaction[]> {
-  const raw = await apiGet(API_ENDPOINTS.DASHBOARD_RECENT_PURCHASES, buildDateQueryParams(range));
+  const raw = await apiGet(
+    API_ENDPOINTS.DASHBOARD_RECENT_PURCHASES,
+    buildDateQueryParams(range)
+  );
   return normalizeRecentTransactions(raw, 'purchase');
 }

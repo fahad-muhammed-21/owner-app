@@ -1,6 +1,6 @@
 import { apiGet } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import { buildDateQueryParams, buildReportQueryParams, DateRangeParams } from '@/api/params';
+import { buildDateQueryParams, buildQueryParams, DateRangeParams } from '@/api/params';
 import {
   BalanceSheetData,
   CashBankFlowData,
@@ -41,14 +41,8 @@ export async function fetchBankFlow(range: DateRangeParams): Promise<CashBankFlo
   return normalizeCashBankFlow(raw);
 }
 
-export async function fetchSundryDebtors(
-  range: DateRangeParams,
-  search?: string
-): Promise<SundryDebtorsData> {
-  const raw = await apiGet(
-    API_ENDPOINTS.REPORT_SUNDRY_DEBTORS,
-    buildReportQueryParams(range, { search })
-  );
+export async function fetchSundryDebtors(range: DateRangeParams): Promise<SundryDebtorsData> {
+  const raw = await apiGet(API_ENDPOINTS.REPORT_SUNDRY_DEBTORS, buildDateQueryParams(range));
   return normalizeSundryDebtors(raw);
 }
 
@@ -58,7 +52,7 @@ export async function fetchLedgerPostings(
 ): Promise<LedgerPosting[]> {
   const raw = await apiGet(
     API_ENDPOINTS.REPORT_LEDGER_POSTINGS,
-    buildReportQueryParams(range, { search })
+    buildQueryParams({ ...buildDateQueryParams(range), search })
   );
   return normalizeLedgerPostings(raw);
 }

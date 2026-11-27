@@ -1,32 +1,29 @@
 import { apiGet } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import { buildDateQueryParams, buildReportQueryParams, DateRangeParams } from '@/api/params';
+import { API_PARAM_NAMES, buildDateQueryParams, buildQueryParams, DateRangeParams } from '@/api/params';
 import {
   BatchExpiryAlert,
-  CurrentStocksResponse,
   normalizeBatchExpired,
   normalizeCurrentStocks,
   normalizeProductRankings,
   normalizeStockValues,
   ProductRankingItem,
+  StockItem,
   StockValuation,
 } from '@/api/adapters/inventory';
 
-export async function fetchCurrentStocks(params: {
-  page: number;
-  pageSize: number;
-  search?: string;
-  sort?: string;
-}): Promise<CurrentStocksResponse> {
+export async function fetchCurrentStocks(params?: {
+  product?: string;
+  isNegative?: boolean;
+}): Promise<StockItem[]> {
   const raw = await apiGet(
     API_ENDPOINTS.REPORT_CURRENT_STOCKS,
-    buildReportQueryParams(undefined, {
-      page: params.page,
-      pageSize: params.pageSize,
-      search: params.search,
-    }, { sort: params.sort })
+    buildQueryParams({
+      [API_PARAM_NAMES.product]: params?.product,
+      [API_PARAM_NAMES.isNegative]: params?.isNegative ? 'true' : undefined,
+    })
   );
-  return normalizeCurrentStocks(raw, params.page, params.pageSize);
+  return normalizeCurrentStocks(raw);
 }
 
 export async function fetchStockValues(range: DateRangeParams): Promise<StockValuation> {

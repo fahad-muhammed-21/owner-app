@@ -2,12 +2,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   ChevronRight,
-  FileSpreadsheet,
   LogOut,
+  MessageSquareHeart,
   Receipt,
   Settings,
   ShoppingBag,
   Terminal,
+  Truck,
   Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -20,31 +21,45 @@ import { useAuthStore } from '@/store/authStore';
 const MENU_ITEMS = [
   {
     to: '/sales?tab=purchases',
-    title: 'Purchases & Returns',
-    subtitle: 'Vendor bills, settlements & debit/credit notes',
+    title: 'Purchases, Returns & Orders',
+    subtitle: 'Vendor purchases, returns, discounts & orders',
     icon: ShoppingBag,
     color: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
   },
   {
     to: '/more/royalties',
     title: 'Author Royalties',
-    subtitle: 'Payable balances, earned royalties & sales share',
+    subtitle: 'Payable balances, earned royalties & book agreements',
     icon: BookOpen,
     color: 'bg-olive-50 text-olive-700 dark:bg-olive-950/60 dark:text-olive-400',
   },
   {
     to: '/more/staff',
-    title: 'Staff & Cashiers',
-    subtitle: 'Live counters, daily shift reports & salaries',
+    title: 'Staff, Cashiers & Salaries',
+    subtitle: 'Active counters, daily reports, pending & paid salaries',
     icon: Users,
     color: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
   },
   {
     to: '/more/tax',
     title: 'Tax Reports (GST)',
-    subtitle: 'Output tax, input credit & net GST liability',
+    subtitle: 'Tax summary, input tax (purchase) & output tax (sale)',
     icon: Receipt,
     color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
+  },
+  {
+    to: '/more/logistics',
+    title: 'Delivery & COD Audit',
+    subtitle: 'Active delivery riders & COD cash in transit',
+    icon: Truck,
+    color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400',
+  },
+  {
+    to: '/more/feedback',
+    title: 'Customer Reviews & Ratings',
+    subtitle: 'Product ratings & reader feedback',
+    icon: MessageSquareHeart,
+    color: 'bg-pink-50 text-pink-600 dark:bg-pink-950/60 dark:text-pink-400',
   },
   {
     to: '/more/settings',
@@ -75,7 +90,7 @@ export function MorePage() {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-            {user?.name || 'Chairman'}
+            {user?.name || 'Owner'}
           </p>
           <p className="truncate text-xs text-slate-500 dark:text-slate-400">
             {user?.role || 'Owner'} · {user?.username || 'Olive Publications'}
@@ -126,20 +141,13 @@ export function MorePage() {
                   API Inspector (Dev)
                 </p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                  Test endpoints &amp; inspect raw JSON payloads
+                  Test all 41+ endpoints &amp; inspect raw JSON payloads
                 </p>
               </div>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
         )}
-      </Card>
-
-      <Card className="flex items-center gap-3 bg-slate-100/70 dark:bg-slate-900/60">
-        <FileSpreadsheet className="h-4 w-4 shrink-0 text-slate-400" />
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          All financial figures are read-only executive summaries from Olive Publications ERP.
-        </p>
       </Card>
 
       <button

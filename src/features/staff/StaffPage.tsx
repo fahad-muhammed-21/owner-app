@@ -1,8 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Phone } from 'lucide-react';
 import { useState } from 'react';
 import {
   useActiveCashiers,
   useCashierReport,
+  useEmployeeLeaves,
+  useEmployees,
   usePaidSalary,
   usePendingSalary,
 } from '@/api/hooks/useStaff';
@@ -17,32 +20,48 @@ import {
   ListRow,
   ListSkeleton,
   PullToRefresh,
+  SearchInput,
   SectionHeader,
   SegmentedControl,
 } from '@/components/ui';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatShortDate } from '@/lib/dates';
 
-type StaffTab = 'cashiers' | 'salaries';
+type StaffTab = 'cashiers' | 'salaries' | 'directory' | 'leaves';
 
 export function StaffPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<StaffTab>('cashiers');
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   const activeCashiersQ = useActiveCashiers();
   const cashierReportQ = useCashierReport();
   const pendingSalaryQ = usePendingSalary();
   const paidSalaryQ = usePaidSalary();
+  const employeesQ = useEmployees(tab === 'directory');
+  const leavesQ = useEmployeeLeaves(tab === 'leaves');
 
   const handleRefresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
+
+  const filteredEmployees = (employeesQ.data ?? []).filter((emp) =>
+    debouncedSearch
+      ? emp.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        emp.designation.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        emp.department.toLowerCase().includes(debouncedSearch.toLowerCase())
+      : true
+  );
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <div className="space-y-4">
         <SegmentedControl
           options={[
-            { id: 'cashiers', label: 'Cashiers & Counters' },
-            { id: 'salaries', label: 'Staff Salaries' },
+            { id: 'cashiers', label: 'Cashiers' },
+            { id: 'salaries', label: 'Salaries' },
+            { id: 'directory', label: 'Staff' },
+            { id: 'leaves', label: 'Leaves' },
           ]}
           value={tab}
           onChange={setTab}
@@ -50,11 +69,10 @@ export function StaffPage() {
 
         {tab === 'cashiers' && (
           <div className="space-y-5">
-            {/* Active Cashiers */}
             <section className="space-y-2.5">
               <SectionHeader
                 title="Active Cashiers Now"
-                subtitle={`${activeCashiersQ.data?.length ?? 0} counters live`}
+                subtitle={`${activeCashiersQ.data?.length ?? 0} live counter(s)`}
               />
               {activeCashiersQ.isLoading ? (
                 <ListSkeleton rows={3} />
@@ -89,18 +107,15 @@ export function StaffPage() {
                           <AmountText value={c.currentDrawerAmount} />
                         ) : undefined
                       }
-                      rightBottom={
-                        c.billsCount !== undefined ? `${c.billsCount} bills` : undefined
-                      }
+                      rightBottom={c.billsCount !== undefined ? `${c.billsCount} bills` : undefined}
                     />
                   ))}
                 </Card>
               )}
             </section>
 
-            {/* Cashier Daily Report */}
             <section className="space-y-2.5">
-              <SectionHeader title="Cashier Shift Report" />
+              <SectionHeader title="Cashier Daily Report" />
               {cashierReportQ.isLoading ? (
                 <ListSkeleton rows={3} />
               ) : cashierReportQ.isError ? (
@@ -109,7 +124,7 @@ export function StaffPage() {
                   onRetry={() => void cashierReportQ.refetch()}
                 />
               ) : !cashierReportQ.data?.length ? (
-                <EmptyState title="No cashier shift reports" />
+                <EmptyState title="No cashier daily reports" />
               ) : (
                 <div className="space-y-2.5">
                   {cashierReportQ.data.map((r) => (
@@ -227,6 +242,68 @@ export function StaffPage() {
                 </Card>
               )}
             </section>
+          </div>
+        )}
+
+        {tab === 'directory' && (
+          <div className="space-y-3">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search name, role, department…"
+              ariaLabel="Search employees"
+            />
+            {employeesQ.isLoading ? (
+              <ListSkeleton rows={4} />
+            ) : employeesQ.isError ? (
+              <ErrorState error={employeesQ.error} onRetry={() => void employeesQ.refetch()} />
+            ) : !filteredEmployees.length ? (
+              <EmptyState title="No employees found" />
+            ) : (
+              <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredEmployees.map((emp) => (
+                  <ListRow
+                    key={emp.id}
+                    title={emp.name}
+                    subtitle={`${emp.designation} · ${emp.department}`}
+                    rightTop={
+                      emp.mobile ? (
+                        <a
+                          href={`tel:${emp.mobile}`}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-olive-50 px-2.5 text-xs font-semibold text-olive-700 dark:bg-olive-950/60 dark:text-olive-300"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          {emp.mobile}
+                        </a>
+                      ) : undefined
+                    }
+                  />
+                ))}
+              </Card>
+            )}
+          </div>
+        )}
+
+        {tab === 'leaves' && (
+          <div className="space-y-3">
+            {leavesQ.isLoading ? (
+              <ListSkeleton rows={4} />
+            ) : leavesQ.isError ? (
+              <ErrorState error={leavesQ.error} onRetry={() => void leavesQ.refetch()} />
+            ) : !leavesQ.data?.length ? (
+              <EmptyState title="No staff currently on leave" />
+            ) : (
+              <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+                {leavesQ.data.map((lv, idx) => (
+                  <ListRow
+                    key={`${lv.employeeName}-${idx}`}
+                    title={lv.employeeName}
+                    subtitle={formatShortDate(lv.date)}
+                    badge={<Badge variant="amber">{lv.leaveType}</Badge>}
+                  />
+                ))}
+              </Card>
+            )}
           </div>
         )}
       </div>

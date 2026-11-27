@@ -4,18 +4,14 @@ export const queryKeys = {
   dashboard: {
     all: ['dashboard'] as const,
     revenue: (range: DateRangeParams) => ['dashboard', 'revenue', range] as const,
-    saleOverview: (range: DateRangeParams, granularity: string) =>
-      ['dashboard', 'sale-overview', range, granularity] as const,
+    saleOverview: (range: DateRangeParams) => ['dashboard', 'sale-overview', range] as const,
     totalSales: (range: DateRangeParams) => ['dashboard', 'total-sales', range] as const,
     totalPurchases: (range: DateRangeParams) => ['dashboard', 'total-purchases', range] as const,
     customerCount: (range: DateRangeParams) => ['dashboard', 'customer-count', range] as const,
-    newCustomerCount: (range: DateRangeParams) =>
-      ['dashboard', 'new-customer-count', range] as const,
-    bestSellingProducts: (range: DateRangeParams) =>
-      ['dashboard', 'best-selling-products', range] as const,
+    newCustomerCount: (range: DateRangeParams) => ['dashboard', 'new-customer-count', range] as const,
+    bestSellingProducts: (range: DateRangeParams) => ['dashboard', 'best-selling-products', range] as const,
     recentSales: (range: DateRangeParams) => ['dashboard', 'recent-sales', range] as const,
-    recentPurchases: (range: DateRangeParams) =>
-      ['dashboard', 'recent-purchases', range] as const,
+    recentPurchases: (range: DateRangeParams) => ['dashboard', 'recent-purchases', range] as const,
   },
   financials: {
     all: ['financials'] as const,
@@ -24,48 +20,59 @@ export const queryKeys = {
     trialBalance: (range: DateRangeParams) => ['financials', 'trial-balance', range] as const,
     cashFlow: (range: DateRangeParams) => ['financials', 'cash-flow', range] as const,
     bankFlow: (range: DateRangeParams) => ['financials', 'bank-flow', range] as const,
-    sundryDebtors: (range: DateRangeParams, search?: string) =>
-      ['financials', 'sundry-debtors', range, search ?? ''] as const,
-    ledgerPostings: (range: DateRangeParams, search?: string) =>
-      ['financials', 'ledger-postings', range, search ?? ''] as const,
+    sundryDebtors: (range: DateRangeParams) => ['financials', 'sundry-debtors', range] as const,
+    ledgerPostings: (range: DateRangeParams) => ['financials', 'ledger-postings', range] as const,
   },
   sales: {
     all: ['sales'] as const,
     summary: (range: DateRangeParams) => ['sales', 'summary', range] as const,
     settlement: (range: DateRangeParams) => ['sales', 'settlement', range] as const,
     purchasesSummary: (range: DateRangeParams) => ['sales', 'purchases-summary', range] as const,
-    purchasesSettlement: (range: DateRangeParams) =>
-      ['sales', 'purchases-settlement', range] as const,
+    purchasesSettlement: (range: DateRangeParams) => ['sales', 'purchases-settlement', range] as const,
     saleReturns: (range: DateRangeParams) => ['sales', 'sale-returns', range] as const,
     purchaseReturns: (range: DateRangeParams) => ['sales', 'purchase-returns', range] as const,
     groupWiseSale: (range: DateRangeParams) => ['sales', 'group-wise-sale', range] as const,
-    groupWisePurchase: (range: DateRangeParams) =>
-      ['sales', 'group-wise-purchase', range] as const,
+    groupWisePurchase: (range: DateRangeParams) => ['sales', 'group-wise-purchase', range] as const,
     discounts: (range: DateRangeParams) => ['sales', 'discounts', range] as const,
+    orders: (status?: string) => ['sales', 'orders', status ?? 'all'] as const,
+    byCustomer: (customerId: number | string) => ['sales', 'by-customer', customerId] as const,
+    returnRequests: () => ['sales', 'return-requests'] as const,
   },
   inventory: {
     all: ['inventory'] as const,
-    currentStocks: (page: number, pageSize: number, search: string, sort: string) =>
-      ['inventory', 'current-stocks', { page, pageSize, search, sort }] as const,
+    currentStocks: (product?: string, isNegative?: boolean) =>
+      ['inventory', 'current-stocks', { product: product ?? '', isNegative: Boolean(isNegative) }] as const,
     stockValues: (range: DateRangeParams) => ['inventory', 'stock-values', range] as const,
     productRankings: (range: DateRangeParams) => ['inventory', 'product-rankings', range] as const,
     productRevenueRankings: (range: DateRangeParams) =>
       ['inventory', 'product-revenue-rankings', range] as const,
     batchExpired: (range: DateRangeParams) => ['inventory', 'batch-expired', range] as const,
+    nullStockBatches: () => ['inventory', 'null-stock'] as const,
+    groupWiseDamage: () => ['inventory', 'group-wise-damage'] as const,
   },
   staff: {
     all: ['staff'] as const,
-    authorRoyaltySummary: (range: DateRangeParams, search?: string) =>
-      ['staff', 'author-royalty-summary', range, search ?? ''] as const,
+    authorRoyaltySummary: (range: DateRangeParams) => ['staff', 'author-royalty-summary', range] as const,
     activeCashiers: () => ['staff', 'active-cashiers'] as const,
     cashierReport: (range: DateRangeParams) => ['staff', 'cashier-report', range] as const,
     pendingSalary: (range: DateRangeParams) => ['staff', 'pending-salary', range] as const,
     paySalary: (range: DateRangeParams) => ['staff', 'pay-salary', range] as const,
+    employees: () => ['staff', 'employees'] as const,
+    employeeLeaves: () => ['staff', 'employee-leaves'] as const,
   },
   tax: {
     all: ['tax'] as const,
     summary: (range: DateRangeParams) => ['tax', 'summary', range] as const,
     taxIn: (range: DateRangeParams) => ['tax', 'tax-in', range] as const,
     taxOut: (range: DateRangeParams) => ['tax', 'tax-out', range] as const,
+  },
+  logistics: {
+    all: ['logistics'] as const,
+    deliveryBoys: () => ['logistics', 'delivery-boys'] as const,
+    codOrders: () => ['logistics', 'cod-orders'] as const,
+  },
+  feedback: {
+    all: ['feedback'] as const,
+    productFeedbacks: () => ['feedback', 'product-feedbacks'] as const,
   },
 } as const;

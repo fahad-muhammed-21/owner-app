@@ -69,7 +69,7 @@ export async function performTokenRefresh(): Promise<string> {
   // Use bare axios so we do not trigger the response interceptor recursively
   const response = await axios.post(
     `${env.apiBaseUrl}${API_ENDPOINTS.AUTH_REFRESH}`,
-    { refreshToken },
+    { refresh: refreshToken, refreshToken },
     {
       timeout: 15_000,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

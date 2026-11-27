@@ -25,6 +25,12 @@ const MorePage = lazy(() =>
 const RoyaltiesPage = lazy(() =>
   import('@/features/royalties/RoyaltiesPage').then((m) => ({ default: m.RoyaltiesPage }))
 );
+const LogisticsPage = lazy(() =>
+  import('@/features/logistics/LogisticsPage').then((m) => ({ default: m.LogisticsPage }))
+);
+const FeedbackPage = lazy(() =>
+  import('@/features/feedback/FeedbackPage').then((m) => ({ default: m.FeedbackPage }))
+);
 const StaffPage = lazy(() =>
   import('@/features/staff/StaffPage').then((m) => ({ default: m.StaffPage }))
 );
@@ -49,6 +55,8 @@ const protectedChildren: RouteObject[] = [
   { path: 'stock', element: withSuspense(<StockPage />) },
   { path: 'more', element: withSuspense(<MorePage />) },
   { path: 'more/royalties', element: withSuspense(<RoyaltiesPage />) },
+  { path: 'more/logistics', element: withSuspense(<LogisticsPage />) },
+  { path: 'more/feedback', element: withSuspense(<FeedbackPage />) },
   { path: 'more/staff', element: withSuspense(<StaffPage />) },
   { path: 'more/tax', element: withSuspense(<TaxPage />) },
   { path: 'more/settings', element: withSuspense(<SettingsPage />) },

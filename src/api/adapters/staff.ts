@@ -1,26 +1,42 @@
+import { env } from '@/lib/env';
 import {
   asRecord,
   extractArray,
+  isRecord,
   pickBoolean,
   pickNumber,
   pickOptionalNumber,
   pickString,
 } from './common';
 
+export interface AuthorRoyaltyProduct {
+  productId: string;
+  productName: string;
+  productAlias?: string;
+  royaltyRate: number;
+  unitsSold: number;
+  productRoyaltyAmount: number;
+  agreementDate?: string;
+  expiryDate?: string;
+}
+
 export interface AuthorRoyaltyItem {
-  id: string;
+  authorId: string;
   authorName: string;
-  booksCount?: number;
-  totalSalesAmount: number;
-  royaltyEarned: number;
-  royaltyPaid: number;
-  payableAmount: number;
-  royaltyRatePercent?: number;
+  bio?: string;
+  photoUrl?: string;
+  totalRoyaltyAmount: number;
+  payableBalance: number;
+  totalUnitsSold: number;
+  totalProducts: number;
+  products: AuthorRoyaltyProduct[];
 }
 
 export interface AuthorRoyaltySummary {
-  totalPayable: number;
-  totalEarned: number;
+  totalAuthors: number;
+  totalRoyaltyAmount: number;
+  totalPayableBalance: number;
+  totalUnitsSold: number;
   authors: AuthorRoyaltyItem[];
 }
 
@@ -61,37 +77,88 @@ export interface SalarySummary {
   items: SalaryItem[];
 }
 
+function resolveMediaUrl(path: string): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith('/') && env.rawApiBaseUrl) {
+    return `${env.rawApiBaseUrl}${path}`;
+  }
+  return path;
+}
+
+/**
+ * Normalizes GET /Product/author-royalty-summary matching exact response:
+ * {
+ *   "summary": { "total_authors": 2, "total_royalty_amount": 820.0, "total_units_sold": 36 },
+ *   "data": [ { author_id, author_name, bio, photo, total_royalty_amount, payable_balance, total_units_sold, total_products, products: [...] } ]
+ * }
+ */
 export function normalizeAuthorRoyaltySummary(raw: unknown): AuthorRoyaltySummary {
-  const rec = asRecord(raw);
-  const rows = extractArray(raw, ['authors', 'royalties', 'items']);
-  const authors: AuthorRoyaltyItem[] = rows
+  const root = isRecord(raw) ? raw : {};
+  const summaryRec = isRecord(root.summary) ? root.summary : asRecord(raw);
+  const rowsRaw = Array.isArray(root.data)
+    ? root.data.filter(isRecord)
+    : extractArray(raw, ['authors', 'royalties', 'items']);
+
+  const authors: AuthorRoyaltyItem[] = rowsRaw
     .map((row, idx) => {
-      const earned = pickNumber(row, ['royaltyEarned', 'totalRoyalty', 'earned', 'royaltyAmount']);
-      const paid = pickNumber(row, ['royaltyPaid', 'paidAmount', 'paid']);
-      const payable = pickNumber(
-        row,
-        ['payableAmount', 'balancePayable', 'pendingRoyalty', 'payable', 'dueAmount'],
-        Math.max(0, earned - paid)
-      );
+      const productsRaw = Array.isArray(row.products) ? row.products.filter(isRecord) : [];
+      const products: AuthorRoyaltyProduct[] = productsRaw.map((p, j) => ({
+        productId: pickString(p, ['product_id', 'id'], `prod-${idx}-${j}`),
+        productName: pickString(p, ['product_name', 'name', 'title'], 'Untitled Book'),
+        productAlias: pickString(p, ['product_alias', 'alias'], '') || undefined,
+        royaltyRate: pickNumber(p, ['royalty_rate', 'rate']),
+        unitsSold: pickNumber(p, ['units_sold', 'quantity']),
+        productRoyaltyAmount: pickNumber(p, ['product_royalty_amount', 'royalty_amount', 'amount']),
+        agreementDate: pickString(p, ['agreement_date'], '') || undefined,
+        expiryDate: pickString(p, ['expiry_date'], '') || undefined,
+      }));
+
+      const totalRoyaltyAmount = pickNumber(row, [
+        'total_royalty_amount',
+        'royalty_earned',
+        'royaltyEarned',
+        'totalRoyalty',
+      ]);
+      const payableBalance = pickNumber(row, [
+        'payable_balance',
+        'payableBalance',
+        'payable_amount',
+        'pending_royalty',
+      ]);
+      const photoRaw = pickString(row, ['photo', 'avatar', 'image'], '');
+
       return {
-        id: pickString(row, ['id', 'authorId'], `auth-${idx}`),
-        authorName: pickString(row, ['authorName', 'name', 'author'], 'Author'),
-        booksCount: pickOptionalNumber(row, ['booksCount', 'titlesCount', 'bookCount']),
-        totalSalesAmount: pickNumber(row, ['totalSalesAmount', 'salesAmount', 'netSales', 'sales']),
-        royaltyEarned: earned,
-        royaltyPaid: paid,
-        payableAmount: payable,
-        royaltyRatePercent: pickOptionalNumber(row, ['royaltyRate', 'ratePercent', 'percentage']),
+        authorId: pickString(row, ['author_id', 'id', 'authorId'], `auth-${idx}`),
+        authorName: pickString(row, ['author_name', 'name', 'author'], 'Author'),
+        bio: pickString(row, ['bio', 'description'], '') || undefined,
+        photoUrl: resolveMediaUrl(photoRaw),
+        totalRoyaltyAmount,
+        payableBalance,
+        totalUnitsSold: pickNumber(row, ['total_units_sold', 'units_sold']),
+        totalProducts: pickNumber(row, ['total_products', 'books_count'], products.length),
+        products,
       };
     })
-    .sort((a, b) => b.payableAmount - a.payableAmount);
+    .sort((a, b) => b.payableBalance - a.payableBalance);
 
-  const calcPayable = authors.reduce((s, a) => s + a.payableAmount, 0);
-  const calcEarned = authors.reduce((s, a) => s + a.royaltyEarned, 0);
+  const calcPayable = authors.reduce((s, a) => s + a.payableBalance, 0);
+  const calcRoyalty = authors.reduce((s, a) => s + a.totalRoyaltyAmount, 0);
+  const calcUnits = authors.reduce((s, a) => s + a.totalUnitsSold, 0);
 
   return {
-    totalPayable: pickNumber(rec, ['totalPayable', 'totalPending', 'payableTotal'], calcPayable),
-    totalEarned: pickNumber(rec, ['totalEarned', 'totalRoyalty'], calcEarned),
+    totalAuthors: pickNumber(summaryRec, ['total_authors', 'totalAuthors'], authors.length),
+    totalRoyaltyAmount: pickNumber(
+      summaryRec,
+      ['total_royalty_amount', 'totalRoyaltyAmount', 'total_earned'],
+      calcRoyalty
+    ),
+    totalPayableBalance: pickNumber(
+      summaryRec,
+      ['total_payable_balance', 'total_payable', 'totalPayable'],
+      calcPayable
+    ),
+    totalUnitsSold: pickNumber(summaryRec, ['total_units_sold', 'totalUnitsSold'], calcUnits),
     authors,
   };
 }
@@ -99,30 +166,35 @@ export function normalizeAuthorRoyaltySummary(raw: unknown): AuthorRoyaltySummar
 export function normalizeActiveCashiers(raw: unknown): ActiveCashier[] {
   const rows = extractArray(raw, ['cashiers', 'activeCashiers', 'logs']);
   return rows.map((row, idx) => ({
-    id: pickString(row, ['id', 'cashierId', 'userId'], `cash-${idx}`),
-    name: pickString(row, ['cashierName', 'name', 'userName', 'employeeName'], 'Cashier'),
-    counterName: pickString(row, ['counterName', 'terminal', 'branch', 'counter'], '') || undefined,
-    shiftStart: pickString(row, ['shiftStart', 'loginTime', 'startedAt', 'createdAt'], ''),
-    isOnline: pickBoolean(row, ['isActive', 'isOnline', 'active'], true),
-    currentDrawerAmount: pickOptionalNumber(row, ['drawerAmount', 'cashInHand', 'collection']),
-    billsCount: pickOptionalNumber(row, ['billsCount', 'invoiceCount', 'transactions']),
+    id: pickString(row, ['id', 'cashier_id', 'cashierId', 'user_id'], `cash-${idx}`),
+    name: pickString(row, ['cashier_name', 'cashierName', 'name', 'user_name', 'employee_name'], 'Cashier'),
+    counterName:
+      pickString(row, ['counter_name', 'counterName', 'terminal', 'branch', 'counter'], '') || undefined,
+    shiftStart: pickString(row, ['shift_start', 'shiftStart', 'login_time', 'loginTime', 'started_at'], ''),
+    isOnline: pickBoolean(row, ['is_active', 'isActive', 'is_online', 'active'], true),
+    currentDrawerAmount: pickOptionalNumber(row, ['drawer_amount', 'drawerAmount', 'cash_in_hand', 'collection']),
+    billsCount: pickOptionalNumber(row, ['bills_count', 'billsCount', 'invoice_count', 'transactions']),
   }));
 }
 
 export function normalizeCashierReport(raw: unknown): CashierReportItem[] {
   const rows = extractArray(raw, ['reports', 'cashiers', 'items']);
   return rows.map((row, idx) => {
-    const cashAmount = pickNumber(row, ['cashAmount', 'cashCollection', 'cash']);
-    const digital = pickNumber(row, ['upiAndCardAmount', 'digitalAmount', 'cardAndUpi', 'bankAmount']);
+    const cashAmount = pickNumber(row, ['cash_amount', 'cashAmount', 'cash_collection', 'cash']);
+    const digital = pickNumber(row, ['upi_and_card_amount', 'upiAndCardAmount', 'digital_amount', 'bank_amount']);
     return {
-      id: pickString(row, ['id', 'cashierId'], `crep-${idx}`),
-      cashierName: pickString(row, ['cashierName', 'name', 'userName'], 'Cashier'),
-      date: pickString(row, ['date', 'shiftDate', 'reportDate'], ''),
-      billsCount: pickNumber(row, ['billsCount', 'invoiceCount', 'totalBills', 'count']),
+      id: pickString(row, ['id', 'cashier_id', 'cashierId'], `crep-${idx}`),
+      cashierName: pickString(row, ['cashier_name', 'cashierName', 'name', 'user_name'], 'Cashier'),
+      date: pickString(row, ['date', 'shift_date', 'report_date'], ''),
+      billsCount: pickNumber(row, ['bills_count', 'billsCount', 'invoice_count', 'total_bills', 'count']),
       cashAmount,
       upiAndCardAmount: digital,
-      totalCollection: pickNumber(row, ['totalCollection', 'totalAmount', 'totalSales'], cashAmount + digital),
-      variance: pickOptionalNumber(row, ['variance', 'cashDifference', 'shortOrExcess']),
+      totalCollection: pickNumber(
+        row,
+        ['total_collection', 'totalCollection', 'total_amount', 'total_sales'],
+        cashAmount + digital
+      ),
+      variance: pickOptionalNumber(row, ['variance', 'cash_difference', 'discrepancy']),
     };
   });
 }
@@ -131,19 +203,19 @@ export function normalizeSalarySummary(raw: unknown, status: 'pending' | 'paid')
   const rec = asRecord(raw);
   const rows = extractArray(raw, ['employees', 'salaries', 'items']);
   const items: SalaryItem[] = rows.map((row, idx) => ({
-    id: pickString(row, ['id', 'employeeId', 'salaryId'], `sal-${status}-${idx}`),
-    employeeName: pickString(row, ['employeeName', 'name', 'staffName'], 'Staff Member'),
+    id: pickString(row, ['id', 'employee_id', 'employeeId', 'salary_id'], `sal-${status}-${idx}`),
+    employeeName: pickString(row, ['employee_name', 'employeeName', 'name', 'staff_name'], 'Staff Member'),
     designation: pickString(row, ['designation', 'role', 'department'], '') || undefined,
-    monthLabel: pickString(row, ['month', 'salaryMonth', 'period'], '') || undefined,
-    amount: pickNumber(row, ['amount', 'netSalary', 'pendingAmount', 'paidAmount', 'salary']),
-    paidDate: pickString(row, ['paidDate', 'paymentDate', 'date'], '') || undefined,
-    paymentMode: pickString(row, ['paymentMode', 'mode'], '') || undefined,
+    monthLabel: pickString(row, ['month', 'salary_month', 'period'], '') || undefined,
+    amount: pickNumber(row, ['amount', 'net_salary', 'pending_amount', 'paid_amount', 'salary']),
+    paidDate: pickString(row, ['paid_date', 'paidDate', 'payment_date', 'date'], '') || undefined,
+    paymentMode: pickString(row, ['payment_mode', 'paymentMode', 'mode'], '') || undefined,
     status,
   }));
 
   const calcTotal = items.reduce((s, it) => s + it.amount, 0);
   return {
-    totalAmount: pickNumber(rec, ['totalAmount', 'totalSalary', 'totalPending', 'totalPaid'], calcTotal),
+    totalAmount: pickNumber(rec, ['total_amount', 'totalAmount', 'total_salary', 'total_pending', 'total_paid'], calcTotal),
     items,
   };
 }

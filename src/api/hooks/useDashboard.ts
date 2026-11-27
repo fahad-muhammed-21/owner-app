@@ -11,7 +11,6 @@ import {
   fetchDashboardTotalSales,
   fetchRecentPurchases,
   fetchRecentSales,
-  OverviewGranularity,
 } from '@/api/modules/dashboard';
 
 const DASHBOARD_STALE_MS = 2 * 60 * 1000;
@@ -26,11 +25,11 @@ export function useDashboardRevenue() {
   });
 }
 
-export function useDashboardSaleOverview(granularity: OverviewGranularity) {
+export function useDashboardSaleOverview() {
   const range = useGlobalDateRange();
   return useQuery({
-    queryKey: queryKeys.dashboard.saleOverview(range, granularity),
-    queryFn: () => fetchDashboardSaleOverview(range, granularity),
+    queryKey: queryKeys.dashboard.saleOverview(range),
+    queryFn: () => fetchDashboardSaleOverview(range),
     staleTime: DASHBOARD_STALE_MS,
     refetchOnWindowFocus: true,
   });

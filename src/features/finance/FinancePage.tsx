@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import {
   Bar,
@@ -20,10 +20,12 @@ import {
   useTradingPnL,
   useTrialBalance,
 } from '@/api/hooks/useFinancials';
+import { useCustomerSalesHistory } from '@/api/hooks/useSales';
 import { queryKeys } from '@/api/queryKeys';
 import {
   AmountText,
   Badge,
+  BottomSheet,
   Card,
   EmptyState,
   ErrorState,
@@ -80,9 +82,7 @@ function ExpandablePnLGroup({ item }: { item: PnLLineItem }) {
         <div className="space-y-1 bg-slate-50/80 px-4 pb-3 pt-1 dark:bg-slate-800/40">
           {item.children!.map((child) => (
             <div key={child.id} className="flex items-center justify-between gap-2 py-1 text-xs">
-              <span className="truncate pl-5 text-slate-600 dark:text-slate-300">
-                {child.name}
-              </span>
+              <span className="truncate pl-5 text-slate-600 dark:text-slate-300">{child.name}</span>
               <AmountText
                 value={child.amount}
                 className="shrink-0 font-medium text-slate-800 dark:text-slate-200"
@@ -137,6 +137,7 @@ export function FinancePage() {
   const [flowMode, setFlowMode] = useState<'cash' | 'bank'>('cash');
   const [debtorSearch, setDebtorSearch] = useState('');
   const [ledgerSearch, setLedgerSearch] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
 
   const debouncedDebtorSearch = useDebouncedValue(debtorSearch, 300);
   const debouncedLedgerSearch = useDebouncedValue(ledgerSearch, 300);
@@ -146,8 +147,9 @@ export function FinancePage() {
   const tbQ = useTrialBalance(tab === 'trial');
   const cashFlowQ = useCashFlow(tab === 'flow' && flowMode === 'cash');
   const bankFlowQ = useBankFlow(tab === 'flow' && flowMode === 'bank');
-  const debtorsQ = useSundryDebtors(debouncedDebtorSearch, tab === 'debtors');
-  const ledgerQ = useLedgerPostings(debouncedLedgerSearch, tab === 'ledger');
+  const debtorsQ = useSundryDebtors(tab === 'debtors');
+  const ledgerQ = useLedgerPostings(tab === 'ledger');
+  const customerHistoryQ = useCustomerSalesHistory(selectedCustomerId);
 
   const handleRefresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.financials.all });
@@ -157,12 +159,7 @@ export function FinancePage() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <div className="space-y-4">
-        <SegmentedControl
-          options={FINANCE_TABS}
-          value={tab}
-          onChange={setTab}
-          scrollable
-        />
+        <SegmentedControl options={FINANCE_TABS} value={tab} onChange={setTab} scrollable />
 
         {/* Profit & Loss */}
         {tab === 'pnl' && (
@@ -198,27 +195,27 @@ export function FinancePage() {
                   <KpiCard label="Total Expenses" value={pnlQ.data?.totalExpense ?? 0} />
                 </div>
 
-                <section className="space-y-2">
-                  <SectionHeader title="Income Breakdown" />
-                  <Card padded={false}>
-                    {pnlQ.data?.incomeGroups.length ? (
-                      pnlQ.data.incomeGroups.map((g) => <ExpandablePnLGroup key={g.id} item={g} />)
-                    ) : (
-                      <div className="p-4 text-xs text-slate-500">No income line items</div>
-                    )}
-                  </Card>
-                </section>
+                {Boolean(pnlQ.data?.incomeGroups.length) && (
+                  <section className="space-y-2">
+                    <SectionHeader title="Income Breakdown" />
+                    <Card padded={false}>
+                      {pnlQ.data!.incomeGroups.map((g) => (
+                        <ExpandablePnLGroup key={g.id} item={g} />
+                      ))}
+                    </Card>
+                  </section>
+                )}
 
-                <section className="space-y-2">
-                  <SectionHeader title="Expense Breakdown" />
-                  <Card padded={false}>
-                    {pnlQ.data?.expenseGroups.length ? (
-                      pnlQ.data.expenseGroups.map((g) => <ExpandablePnLGroup key={g.id} item={g} />)
-                    ) : (
-                      <div className="p-4 text-xs text-slate-500">No expense line items</div>
-                    )}
-                  </Card>
-                </section>
+                {Boolean(pnlQ.data?.expenseGroups.length) && (
+                  <section className="space-y-2">
+                    <SectionHeader title="Expense Breakdown" />
+                    <Card padded={false}>
+                      {pnlQ.data!.expenseGroups.map((g) => (
+                        <ExpandablePnLGroup key={g.id} item={g} />
+                      ))}
+                    </Card>
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -237,26 +234,30 @@ export function FinancePage() {
                   <KpiCard label="Total Assets" value={bsQ.data?.totalAssets ?? 0} />
                   <KpiCard label="Total Liabilities" value={bsQ.data?.totalLiabilities ?? 0} />
                   <KpiCard
-                    label="Owner Net Worth / Equity"
-                    value={bsQ.data?.netWorth ?? 0}
+                    label="Capital & Equity"
+                    value={bsQ.data?.capitalEquity ?? 0}
                     highlight
                     className="col-span-2"
                   />
                 </div>
 
-                <section className="space-y-2.5">
-                  <SectionHeader title="Assets" />
-                  {bsQ.data?.assets.map((g) => (
-                    <CollapsibleBSGroup key={g.id} group={g} />
-                  ))}
-                </section>
+                {Boolean(bsQ.data?.assets.length) && (
+                  <section className="space-y-2.5">
+                    <SectionHeader title="Assets" />
+                    {bsQ.data!.assets.map((g) => (
+                      <CollapsibleBSGroup key={g.id} group={g} />
+                    ))}
+                  </section>
+                )}
 
-                <section className="space-y-2.5">
-                  <SectionHeader title="Liabilities & Equity" />
-                  {bsQ.data?.liabilities.map((g) => (
-                    <CollapsibleBSGroup key={g.id} group={g} />
-                  ))}
-                </section>
+                {Boolean(bsQ.data?.liabilities.length) && (
+                  <section className="space-y-2.5">
+                    <SectionHeader title="Liabilities & Equity" />
+                    {bsQ.data!.liabilities.map((g) => (
+                      <CollapsibleBSGroup key={g.id} group={g} />
+                    ))}
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -320,17 +321,17 @@ export function FinancePage() {
                                 </p>
                               )}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-medium text-slate-800 dark:text-slate-200">
+                            <td className="px-3 py-2.5 text-right font-medium">
                               {row.debit > 0 ? <AmountText value={row.debit} /> : '—'}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right font-medium text-slate-800 dark:text-slate-200">
+                            <td className="px-3.5 py-2.5 text-right font-medium">
                               {row.credit > 0 ? <AmountText value={row.credit} /> : '—'}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot>
-                        <tr className="border-t-2 border-slate-300 bg-olive-50/70 font-bold text-slate-900 dark:border-slate-700 dark:bg-olive-950/40 dark:text-slate-100">
+                        <tr className="border-t-2 border-slate-300 bg-olive-50/70 font-bold dark:border-slate-700 dark:bg-olive-950/40">
                           <td className="sticky left-0 z-10 bg-olive-50 px-3.5 py-3 dark:bg-olive-950">
                             Total
                           </td>
@@ -413,7 +414,7 @@ export function FinancePage() {
                 )}
 
                 <section className="space-y-2">
-                  <SectionHeader title="Recent Movements" />
+                  <SectionHeader title="Transactions" />
                   {!activeFlowQ.data?.transactions.length ? (
                     <EmptyState title="No movements recorded" />
                   ) : (
@@ -437,13 +438,6 @@ export function FinancePage() {
                               showSign
                             />
                           }
-                          rightBottom={
-                            tx.balance !== undefined ? (
-                              <span>
-                                Bal <AmountText value={tx.balance} compact />
-                              </span>
-                            ) : undefined
-                          }
                         />
                       ))}
                     </Card>
@@ -460,10 +454,9 @@ export function FinancePage() {
             <SearchInput
               value={debtorSearch}
               onChange={setDebtorSearch}
-              placeholder="Search customer or party…"
+              placeholder="Search customer…"
               ariaLabel="Search sundry debtors"
             />
-
             {debtorsQ.isLoading ? (
               <ListSkeleton rows={5} />
             ) : debtorsQ.isError ? (
@@ -477,48 +470,48 @@ export function FinancePage() {
                   highlight
                 />
                 {!debtorsQ.data?.debtors.length ? (
-                  <EmptyState title="No matching debtors" />
+                  <EmptyState title="No receivables" />
                 ) : (
                   <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
                     {debtorsQ.data.debtors
                       .filter((d) =>
                         debouncedDebtorSearch
-                          ? d.name.toLowerCase().includes(debouncedDebtorSearch.toLowerCase())
+                          ? d.customerName
+                              .toLowerCase()
+                              .includes(debouncedDebtorSearch.toLowerCase())
                           : true
                       )
                       .map((d) => (
                         <ListRow
-                          key={d.id}
-                          title={d.name}
+                          key={d.customerId}
+                          onClick={() => setSelectedCustomerId(d.customerId)}
+                          title={d.customerName}
                           subtitle={
                             [
                               d.phone,
-                              d.lastPaymentDate
-                                ? `Last paid ${formatShortDate(d.lastPaymentDate)}`
+                              d.creditLimit !== undefined
+                                ? `Limit ${formatINR(d.creditLimit)}`
                                 : null,
                             ]
                               .filter(Boolean)
                               .join(' · ') || 'Credit customer'
                           }
                           badge={
-                            d.agingBucket ? (
+                            d.overdueDays !== undefined ? (
                               <Badge
                                 variant={
-                                  (d.overdueDays ?? 0) >= 60
+                                  d.overdueDays >= 60
                                     ? 'red'
-                                    : (d.overdueDays ?? 0) >= 30
+                                    : d.overdueDays >= 30
                                       ? 'amber'
                                       : 'slate'
                                 }
                               >
-                                {d.agingBucket}
+                                {d.overdueDays}d overdue
                               </Badge>
                             ) : undefined
                           }
-                          rightTop={<AmountText value={d.amountDue} />}
-                          rightBottom={
-                            d.overdueDays !== undefined ? `${d.overdueDays}d overdue` : undefined
-                          }
+                          rightTop={<AmountText value={d.outstandingBalance} />}
                         />
                       ))}
                   </Card>
@@ -537,7 +530,6 @@ export function FinancePage() {
               placeholder="Search ledger, voucher or narration…"
               ariaLabel="Search ledger postings"
             />
-
             {ledgerQ.isLoading ? (
               <ListSkeleton rows={5} />
             ) : ledgerQ.isError ? (
@@ -573,13 +565,6 @@ export function FinancePage() {
                           </span>
                         )
                       }
-                      rightBottom={
-                        p.debit > 0 && p.credit > 0 ? (
-                          <span>
-                            Cr <AmountText value={p.credit} />
-                          </span>
-                        ) : undefined
-                      }
                     />
                   ))}
               </Card>
@@ -587,6 +572,34 @@ export function FinancePage() {
           </div>
         )}
       </div>
+
+      <BottomSheet
+        open={selectedCustomerId !== null}
+        onClose={() => setSelectedCustomerId(null)}
+        title={customerHistoryQ.data?.customerName ?? 'Customer Sales History'}
+      >
+        {customerHistoryQ.isLoading ? (
+          <ListSkeleton rows={3} />
+        ) : customerHistoryQ.isError ? (
+          <ErrorState
+            error={customerHistoryQ.error}
+            onRetry={() => void customerHistoryQ.refetch()}
+          />
+        ) : !customerHistoryQ.data?.invoices.length ? (
+          <EmptyState title="No invoices found" />
+        ) : (
+          <Card padded={false} className="divide-y divide-slate-100 dark:divide-slate-800">
+            {customerHistoryQ.data.invoices.map((inv, idx) => (
+              <ListRow
+                key={`${inv.invoice}-${idx}`}
+                title={`Invoice #${inv.invoice}`}
+                subtitle={formatShortDate(inv.date)}
+                rightTop={<AmountText value={inv.amount} />}
+              />
+            ))}
+          </Card>
+        )}
+      </BottomSheet>
     </PullToRefresh>
   );
 }

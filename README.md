@@ -9,7 +9,7 @@ npm i
 npm run dev
 ```
 
-Open `http://localhost:5173`. By default `.env` sets `VITE_USE_MOCKS=true` so you can sign in and explore every screen with realistic sample data before connecting to the live backend.
+Open `http://localhost:5173`. By default `.env` sets `VITE_USE_MOCKS=false` and connects directly to `https://backend.olivepublications.in`. Set `VITE_USE_MOCKS=true` if you want to test offline with sample data.
 
 ### Production Build & Preview
 
